@@ -2,10 +2,12 @@ package types
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +41,12 @@ type ObjectValue struct {
 	// read from, see Location, and the element of a primitive written with no
 	// value, see Valueless. A caller can hand the engine such an element as
 	// the root, so one byte holds both.
-	role  objectRole
-	reads uint8 // how many times a field was read by scanning. See readField.
+	role objectRole
+	// kept es lo que el objeto guarda de sí mismo mientras lo lee un solo
+	// goroutine: cuántas veces se leyó un campo recorriéndolo (ver readField)
+	// y la respuesta de ownKeys. A diferencia de role, ningún otro goroutine
+	// lo lee.
+	kept keptState
 	// position is the object's index in the field it was read from plus one,
 	// or zero when the field is not an array. A root is read from no field,
 	// so for a root it says instead whether field holds its name yet, and is
@@ -660,9 +666,18 @@ func (f fields) namedPartyType() string {
 
 // Equal reports two objects whose children are equal, recursively, found by
 // key wherever each object writes them: see equalJSON.
+//
+// Entre dos objetos, lo que = decide por su tipo manda sobre el JSON escrito:
+// dos que se leen como cantidades son iguales como cantidades (misma unidad
+// convertida, sin importar id, display ni orden de claves); dos cantidades más
+// allá de la cota, de la misma unidad y el mismo valor leído, lo son también
+// aunque = no responda (D1 de 027: siguen siendo duplicados); dos Money lo son
+// por monto y moneda. El resto, por equalJSON.
 func (o *ObjectValue) Equal(other Value) bool {
 	if ov, ok := other.(*ObjectValue); ok {
-		return equalJSON(o.data, ov.data)
+		// Dos objetos con los mismos hijos lo son también como cantidades y
+		// como Money, y la mayoría de los pares iguales lo son al byte
+		return equalJSON(o.data, ov.data) || o.equalByType(ov)
 	}
 	// A FHIR Quantity against a quantity or a number answers as = does, so
 	// that in, contains and union find it: 5 'mg' in Observation.value is
@@ -672,6 +687,363 @@ func (o *ObjectValue) Equal(other Value) bool {
 		return q.Equal(other)
 	}
 	return false
+}
+
+// typedRead es lo que ObjectValue.Equal necesita saber de un objeto para
+// compararlo por su tipo: se lee una vez, y la comparación de un objeto contra
+// muchos (containsScan) no vuelve a leer el que se repite.
+type typedRead struct {
+	may        bool // puede ser cantidad o Money: mayBeQuantityOrMoney
+	money      bool
+	amount     []byte // el monto y la moneda de un Money: ver moneyFields
+	currency   []byte
+	quantity   Quantity // la cantidad, si se lee como tal
+	isQuantity bool
+	overflow   Quantity // la cantidad más allá de la cota, si lo es
+	overflows  bool
+}
+
+// readTyped lee un objeto para compararlo por su tipo. Un objeto que no puede
+// ser cantidad ni Money no se lee: costaría un análisis que casi ningún par
+// necesita.
+func (o *ObjectValue) readTyped() typedRead {
+	var r typedRead
+	if r.may = o.mayBeQuantityOrMoney(); !r.may {
+		return r
+	}
+	if r.amount, r.currency, r.money = o.moneyFields(); r.money {
+		return r
+	}
+	if q, ok, err := o.AsQuantity(); ok && err == nil {
+		r.quantity, r.isQuantity = q, true
+	} else {
+		r.overflow, r.overflows = o.OverflowingQuantity()
+	}
+	return r
+}
+
+// equal compara dos lecturas en el sentido de ObjectValue.Equal: l es el
+// objeto que recibe y r el otro. Dos Money, por monto y moneda; dos cantidades,
+// como cantidades; dos que desbordan, por unidad y valor.
+func (l typedRead) equal(r typedRead) bool {
+	switch {
+	case !l.may || !r.may:
+		return false
+	case l.money && r.money:
+		return bytes.Equal(l.currency, r.currency) && sameAmount(l.amount, r.amount)
+	case l.isQuantity && r.isQuantity:
+		return l.quantity.Equal(r.quantity)
+	case l.overflows && r.overflows:
+		return l.overflow.Equal(r.overflow)
+	}
+	return false
+}
+
+// equalByType compara dos objetos por su tipo, sin mirar su JSON: ver Equal.
+func (o *ObjectValue) equalByType(ov *ObjectValue) bool {
+	l := o.readTyped()
+	return l.may && l.equal(ov.readTyped())
+}
+
+// mayBeQuantityOrMoney descarta por sus bytes un objeto que no es ninguno de
+// los dos: ambos tienen un "value" numérico entre sus claves. La primera etapa
+// busca `"value"` seguido de dos puntos, que un bloque anidado o una cadena
+// también pueden tener, y un escape que escriba una letra de la clave; la
+// segunda decide, leyendo el "value" propio del objeto, como lo leen
+// quantityValue y moneyFields.
+func (o *ObjectValue) mayBeQuantityOrMoney() bool {
+	number, _ := o.ownKeys()
+	return number
+}
+
+// ownKeys responde las dos etapas: si el "value" propio del objeto es un
+// número y si tiene una clave "currency" propia. Los bytes del objeto no
+// cambian, así que un objeto que puede escribir lo que calcula de sí mismo
+// (keeps) guarda la respuesta en kept y no vuelve a recorrerse; uno
+// compartido solo se lee, y se lee entero cada vez.
+func (o *ObjectValue) ownKeys() (number, hasCurrency bool) {
+	if o.kept&keptOwnKeysRead != 0 {
+		return o.kept&keptOwnValueNumber != 0, o.kept&keptOwnCurrency != 0
+	}
+	if o.mayHaveValueKey() {
+		number, hasCurrency = o.readOwnKeys()
+	}
+	if o.keeps() {
+		o.kept |= keptOwnKeysRead
+		if number {
+			o.kept |= keptOwnValueNumber
+		}
+		if hasCurrency {
+			o.kept |= keptOwnCurrency
+		}
+	}
+	return number, hasCurrency
+}
+
+// readOwnKeys lee en un solo recorrido del objeto si su "value" propio es un
+// número y si tiene una clave "currency" propia, de cualquier tipo JSON. Solo
+// se llama con un objeto que pasó mayHaveValueKey. Un recorrido de bytes que
+// sigue la profundidad lo resuelve sin decodificar nada, que cuesta menos que
+// el de jsonparser en un recurso largo; una clave propia con escape, o una
+// forma que no se espera, lo pasa a jsonparser.Get.
+func (o *ObjectValue) readOwnKeys() (number, hasCurrency bool) {
+	var ok bool
+	if number, hasCurrency, ok = scanOwnKeys(o.data); ok {
+		return number, hasCurrency
+	}
+	return ownKeysByGet(o.data)
+}
+
+// ownKeysByGet lee las dos claves con jsonparser.Get, el lector de
+// moneyFields y quantityValue, que decodifica las claves con escape y tiene su
+// propia lectura del JSON mal formado.
+func ownKeysByGet(data []byte) (number, hasCurrency bool) {
+	value, dataType, _, err := jsonparser.Get(data, "value")
+	number = err == nil && dataType == jsonparser.Number && jsonNumber(value)
+	_, dataType, _, err = jsonparser.Get(data, "currency")
+	hasCurrency = err == nil && dataType != jsonparser.NotExist
+	return number, hasCurrency
+}
+
+// scanStops marca los bytes que scanOwnKeys mira: los de estructura y la
+// comilla de una cadena.
+var scanStops = [256]bool{'{': true, '}': true, '[': true, ']': true, '"': true}
+
+// stringEndAt da el índice de la comilla que cierra la cadena que abre la de i,
+// o -1. Se lee de a 8 bytes: quoteOrBackslash marca en una palabra los que
+// son comilla o barra, y solo esos se miran uno a uno; una barra escapa el
+// byte que sigue.
+func stringEndAt(data []byte, i int) int {
+	for j := i + 1; j < len(data); {
+		if j+8 <= len(data) {
+			m := quoteOrBackslash(binary.LittleEndian.Uint64(data[j:]))
+			if m == 0 {
+				j += 8
+				continue
+			}
+			j += bits.TrailingZeros64(m) >> 3
+		}
+		switch data[j] {
+		case '"':
+			return j
+		case '\\':
+			j += 2
+		default:
+			j++
+		}
+	}
+	return -1
+}
+
+// quoteOrBackslash marca con su bit alto los bytes de w que son '"' o '\\'.
+// Un byte cero en w^c es uno igual a c, y (x-0x01…)&^x&0x80… marca el primero
+// de ellos sin error: el préstamo de una resta solo puede marcar bytes más
+// altos, y de esos no se usa ninguno.
+func quoteOrBackslash(w uint64) uint64 {
+	const ones, highs = 0x0101010101010101, 0x8080808080808080
+	q := w ^ (ones * '"')
+	b := w ^ (ones * '\\')
+	return ((q-ones)&^q | (b-ones)&^b) & highs
+}
+
+// scanOwnKeys lee los bytes de un objeto y mira solo sus claves propias
+// (profundidad 1). ok es falso si una de ellas lleva un escape o el objeto no
+// tiene la forma esperada: la lectura decodificada decide entonces. Como
+// jsonparser, el primer "value" es el que cuenta, y es clave toda cadena de la
+// profundidad 1 a la que siguen, tras los espacios, dos puntos, haya o no una
+// coma antes; una cadena sin dos puntos es un valor y se salta.
+func scanOwnKeys(data []byte) (number, hasCurrency, ok bool) {
+	var (
+		r      ownKeys
+		levels brackets
+	)
+	for i := 0; i < len(data); i++ {
+		// Entre dos bytes que importan no hay nada que mirar
+		for i < len(data) && !scanStops[data[i]] {
+			i++
+		}
+		if i >= len(data) {
+			break
+		}
+		switch data[i] {
+		case '{', '[':
+			if !levels.open(data[i]) {
+				return false, false, false
+			}
+		case '}', ']':
+			if !levels.close(data[i]) {
+				return false, false, false
+			}
+		case '"':
+			start := i
+			end := stringEndAt(data, start)
+			if end < 0 {
+				return false, false, false
+			}
+			i = end
+			if levels.depth != 1 {
+				continue
+			}
+			key, at, isKey, valid := ownKeyAt(data, start, end)
+			if !valid {
+				return false, false, false
+			}
+			if !isKey {
+				continue
+			}
+			if r.note(data, key, at) {
+				return r.number, r.hasCurrency, true
+			}
+			i = at - 1
+		}
+	}
+	return r.number, r.hasCurrency, true
+}
+
+// brackets son los niveles que scanOwnKeys tiene abiertos, con un bit por
+// nivel: si es un arreglo.
+type brackets struct {
+	depth  int
+	arrays uint64
+}
+
+// open abre un nivel. Más de 64 no caben en arrays: los lee jsonparser.
+func (b *brackets) open(c byte) bool {
+	if b.depth == 64 {
+		return false
+	}
+	if c == '[' {
+		b.arrays |= 1 << b.depth
+	} else {
+		b.arrays &^= 1 << b.depth
+	}
+	b.depth++
+	return true
+}
+
+// close cierra un nivel, y es falso si no es el cierre de su apertura: no es
+// la forma esperada, y jsonparser lo lee a su manera ({"x"]"value":1},
+// {[{]"value":1}). Lo que sigue al cierre del objeto, y un objeto sin cerrar,
+// no esconden claves de jsonparser.Get: a lo más sobra una comparación.
+func (b *brackets) close(c byte) bool {
+	b.depth--
+	return b.depth >= 0 && (c == ']') == (b.arrays&(1<<b.depth) != 0)
+}
+
+// ownKeys es lo que scanOwnKeys halló hasta ahora.
+type ownKeys struct {
+	number, hasCurrency, seenValue bool
+}
+
+// note registra una clave propia con su valor en data[at:] y dice si ya se
+// halló todo lo que se busca.
+func (r *ownKeys) note(data, key []byte, at int) bool {
+	switch string(key) {
+	case "value":
+		if !r.seenValue {
+			r.seenValue, r.number = true, numberAt(data, at)
+		}
+	case "currency":
+		r.hasCurrency = true
+	}
+	return r.seenValue && r.hasCurrency
+}
+
+// ownKeyAt lee la cadena que abre la comilla de i y cierra la de end: si le
+// siguen dos puntos es una clave (isKey), con su texto y el índice donde
+// empieza su valor; si no, es un valor. No es válida una clave con un escape,
+// que la lectura decodificada resuelve.
+func ownKeyAt(data []byte, i, end int) (key []byte, valueAt int, isKey, valid bool) {
+	j := skipSpace(data, end+1)
+	if j >= len(data) || data[j] != ':' {
+		return nil, 0, false, true
+	}
+	key = data[i+1 : end]
+	if bytes.IndexByte(key, '\\') >= 0 {
+		return nil, 0, true, false
+	}
+	return key, skipSpace(data, j+1), true, true
+}
+
+// skipSpace da el índice del primer byte desde i que no es un espacio JSON.
+func skipSpace(data []byte, i int) int {
+	for i < len(data) && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r') {
+		i++
+	}
+	return i
+}
+
+// numberAt dice si en i empieza un número JSON.
+func numberAt(data []byte, i int) bool {
+	if i >= len(data) || data[i] != '-' && (data[i] < '0' || data[i] > '9') {
+		return false
+	}
+	end := i
+	for end < len(data) && !strings.ContainsRune(",}] \t\n\r", rune(data[end])) {
+		end++
+	}
+	return jsonNumber(data[i:end])
+}
+
+// mayHaveValueKey es la primera etapa de mayBeQuantityOrMoney, solo por bytes.
+func (o *ObjectValue) mayHaveValueKey() bool {
+	data := o.data
+	// La búsqueda de la clave entera la hace un solo recorrido de bytes; cada
+	// hallazgo se mira hasta los dos puntos. Se busca desde la v y la comilla
+	// que abre se mira después: bytes.Index salta hasta el primer byte del
+	// patrón, y en un JSON hay una comilla cada pocos bytes y pocas v
+	for from := 0; ; {
+		i := bytes.Index(data[from:], []byte(`value"`))
+		if i < 0 {
+			return hasValueLetterEscape(data)
+		}
+		if at := from + i; at == 0 || data[at-1] != '"' {
+			from = at + 1
+			continue
+		}
+		j := from + i + len(`value"`)
+		for j < len(data) && (data[j] == ' ' || data[j] == '\t' || data[j] == '\n' || data[j] == '\r') {
+			j++
+		}
+		if j < len(data) && data[j] == ':' {
+			return true
+		}
+		from += i + 1
+	}
+}
+
+// hasValueLetterEscape dice si los bytes tienen un escape \u00XX de una letra
+// de "value" (v, a, l, u, e): JSON no escribe una letra de otra manera, así que
+// un \" o un \n de un texto narrativo no pasa. Un \\u0076 (barra escapada y
+// texto) también pasa, y la segunda etapa lo descarta.
+func hasValueLetterEscape(data []byte) bool {
+	for from := 0; ; {
+		i := bytes.Index(data[from:], []byte(`\u00`))
+		if i < 0 {
+			return false
+		}
+		i += from
+		if i+5 < len(data) {
+			switch hi, lo := hexDigit(data[i+4]), hexDigit(data[i+5]); {
+			case hi == 6 && (lo == 1 || lo == 5 || lo == 12), hi == 7 && (lo == 5 || lo == 6):
+				return true
+			}
+		}
+		from = i + 1
+	}
+}
+
+// hexDigit es el valor de un dígito hexadecimal, o 255 si no lo es.
+func hexDigit(c byte) byte {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0'
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10
+	}
+	return 255
 }
 
 // Equivalent compares two objects child by child, each with the equivalence
@@ -953,6 +1325,30 @@ const (
 	roleValueless
 )
 
+// keptState es ObjectValue.kept: en los bits bajos, la cuenta de lecturas de
+// campos; encima, la respuesta de ownKeys.
+type keptState uint8
+
+const (
+	// keptReads guarda la cuenta de lecturas de campos, o unindexed.
+	keptReads keptState = 0b11
+	// unindexed marca, en keptReads, un objeto cuyos campos no se pueden
+	// indexar, para no volver a intentarlo.
+	unindexed keptState = 0b11
+	// Lo que ownKeys leyó de las claves propias, en un objeto que lo guarda:
+	// que ya se leyó, que el "value" es un número y que hay "currency".
+	keptOwnKeysRead    keptState = 1 << 2
+	keptOwnValueNumber keptState = 1 << 3
+	keptOwnCurrency    keptState = 1 << 4
+)
+
+// reads es cuántas veces se leyó un campo recorriendo el objeto, o unindexed.
+func (o *ObjectValue) reads() keptState { return o.kept & keptReads }
+
+// setReads guarda la cuenta de lecturas de campos, o unindexed, sin tocar lo
+// demás que guarda kept.
+func (o *ObjectValue) setReads(n keptState) { o.kept = o.kept&^keptReads | n }
+
 // isPrimitiveTypeName reports a type name that names a FHIR primitive, as a
 // model or a caller may write it: string, FHIR.string, or the System type R4
 // declares for Resource.id, http://hl7.org/fhirpath/System.String.
@@ -1196,15 +1592,15 @@ func (o *ObjectValue) readField(field string) (value, element jsonField) {
 	// indexing it on the second read answers every read after that without
 	// scanning. An object read once, as most are, pays nothing for it. Only an
 	// object one goroutine reads is indexed, since indexing writes to it.
-	if o.keeps() && o.reads != unindexed {
-		if o.reads > 0 {
+	if o.keeps() && o.reads() != unindexed {
+		if o.reads() > 0 {
 			o.buildIndex()
 			if o.index != nil {
 				return o.lookup(field)
 			}
-			o.reads = unindexed
+			o.setReads(unindexed)
 		} else {
-			o.reads++
+			o.setReads(1)
 		}
 	}
 
@@ -1229,10 +1625,6 @@ func (o *ObjectValue) readField(field string) (value, element jsonField) {
 
 	return value, element
 }
-
-// unindexed marks, in reads, an object whose fields cannot be indexed, so that
-// it is not tried again.
-const unindexed = math.MaxUint8
 
 // indexedField is a field of an object as its index keeps it: where its key
 // and value lie in the object's JSON, rather than the slices themselves, which
@@ -2531,10 +2923,10 @@ func (o *ObjectValue) choiceSuffixes(name string, suffixes []string) []int {
 // would build an index most objects read once never use. It counts as a read
 // either way. See readField.
 func (o *ObjectValue) eachKey(fn func(key []byte)) {
-	if o.index == nil && o.keeps() && o.reads != unindexed && (o.caching || o.reads >= 2) {
+	if o.index == nil && o.keeps() && o.reads() != unindexed && (o.caching || o.reads() >= 2) {
 		o.buildIndex()
 		if o.index == nil {
-			o.reads = unindexed
+			o.setReads(unindexed)
 		}
 	}
 
@@ -2545,8 +2937,8 @@ func (o *ObjectValue) eachKey(fn func(key []byte)) {
 		return
 	}
 
-	if o.keeps() && o.reads < 2 {
-		o.reads++
+	if o.keeps() && o.reads() < 2 {
+		o.setReads(o.reads() + 1)
 	}
 	//nolint:errcheck // The callback never fails
 	jsonparser.ObjectEach(o.data, func(key, _ []byte, _ jsonparser.ValueType, _ int) error {
@@ -2810,19 +3202,11 @@ func (o *ObjectValue) OverflowingQuantity() (Quantity, bool) {
 	return o.quantityOf(val.Value())
 }
 
-// quantityOf es el valor de un Quantity FHIR con su unidad, y false para un
-// objeto que no es cantidad. Sin code ni unit la unidad es DefaultQuantityUnit
-// ('1'); un code o unit vacío cuenta como ausente.
+// quantityOf es el valor de un Quantity FHIR con su unidad, sobre un objeto que
+// quantityValue ya leyó como cantidad: el tipo lo decide él. Sin code ni unit
+// la unidad es DefaultQuantityUnit ('1'); un code o unit vacío cuenta como
+// ausente.
 func (o *ObjectValue) quantityOf(val decimal.Decimal) (Quantity, bool) {
-	// Only a quantity converts, as in the HL7 validator, which maps the types
-	// named Quantity and no other: an adjudication has a numeric value too,
-	// and read as a quantity two of them with the same value were equal
-	// whatever their category. An object of no known type, a value alone
-	// without a model, may be one, and converts as before.
-	if t := o.Type(); t != typeObject && !quantityTypes[t] {
-		return Quantity{}, false
-	}
-
 	// Prefer "code" over "unit": code carries the computable UCUM symbol ("mg"),
 	// while unit is a human-readable display ("milligram") that no unit
 	// conversion can interpret. Fall back to unit when there is no code.
@@ -2874,36 +3258,83 @@ func (o *ObjectValue) QuantityBound() error {
 // quantity, so it would otherwise compare as an object, by its JSON as
 // written; 30 USD is 30.0 USD however each was written, and is not 30 EUR.
 func MoneyEqual(left, right *ObjectValue) (equal, ok bool) {
-	lv, lc, lok := left.money()
-	rv, rc, rok := right.money()
+	la, lc, lok := left.money()
+	ra, rc, rok := right.money()
 	if !lok || !rok {
 		return false, false
 	}
-	return CompareDecimals(lv, rv) == 0 && lc == rc, true
+	return bytes.Equal(lc, rc) && sameAmount(la, ra), true
 }
 
-// money reads the amount and currency of a Money.
-func (o *ObjectValue) money() (decimal.Decimal, string, bool) {
-	// Most objects compared are not Money: a byte search rules them out
-	// before a parse does
-	if !bytes.Contains(o.data, []byte(`"currency"`)) {
-		return decimal.Decimal{}, "", false
+// money lee el monto y la moneda de un Money: ver moneyFields.
+func (o *ObjectValue) money() (amount, currency []byte, ok bool) {
+	// La mayoría de los objetos que se comparan no son Money: sus bytes los
+	// descartan antes que un análisis. Una clave escrita con escape
+	// ("\u0063urrency") no se halla por los bytes de su nombre: pasa a la lectura
+	// decodificada el objeto con un escape \u00XX de una letra de "value", y uno
+	// con un escape en una clave propia, que scanOwnKeys deja a jsonparser.Get.
+	if !o.mayBeQuantityOrMoney() {
+		return nil, nil, false
 	}
-	currency, isMoney := o.stringField("currency")
-	if !isMoney {
-		return decimal.Decimal{}, "", false
+	return o.moneyFields()
+}
+
+// moneyFields lee el monto y la moneda de un objeto que puede ser Money, como
+// los escribe el JSON y sin copiarlos: el monto, un número; la moneda, una
+// cadena, decodificada solo si tiene un escape. Un monto con un exponente que
+// ReadDecimal no lee no es un Money.
+func (o *ObjectValue) moneyFields() (amount, currency []byte, ok bool) {
+	currency, dataType, _, err := jsonparser.Get(o.data, "currency")
+	if err != nil || dataType != jsonparser.String {
+		return nil, nil, false
 	}
-	valueBytes, dataType, _, err := jsonparser.Get(o.data, "value")
-	if err != nil || dataType != jsonparser.Number || !jsonNumber(valueBytes) {
-		return decimal.Decimal{}, "", false
+	amount, dataType, _, err = jsonparser.Get(o.data, "value")
+	if err != nil || dataType != jsonparser.Number || !jsonNumber(amount) {
+		return nil, nil, false
 	}
-	// Read as the resource holds it, one beyond the bound too: MoneyEqual
-	// compares it without rescaling
-	value, err := ReadDecimal(string(valueBytes))
-	if err != nil {
-		return decimal.Decimal{}, "", false
+	if bytes.ContainsAny(amount, "eE") {
+		if _, err := ReadDecimal(string(amount)); err != nil {
+			return nil, nil, false
+		}
 	}
-	return value.Value(), currency, true
+	if bytes.IndexByte(currency, '\\') >= 0 {
+		currency = []byte(decodeJSONString(currency))
+	}
+	return amount, currency, true
+}
+
+// sameAmount compara dos montos de Money, números JSON, por su valor exacto,
+// también más allá de la cota. Sin exponente, casi siempre, los compara sus
+// cifras, sin leerlos como decimales.
+func sameAmount(a, b []byte) bool {
+	if bytes.ContainsAny(a, "eE") || bytes.ContainsAny(b, "eE") {
+		l, lerr := ReadDecimal(string(a))
+		r, rerr := ReadDecimal(string(b))
+		return lerr == nil && rerr == nil && CompareDecimals(l.Value(), r.Value()) == 0
+	}
+	return sameAmountText(a, b)
+}
+
+// sameAmountText compara dos números JSON sin exponente: valen lo mismo si
+// sus partes enteras sin ceros delante y sus fracciones sin ceros al final son
+// las mismas, y su signo, salvo en el cero (-0.0 = 0).
+func sameAmountText(a, b []byte) bool {
+	aNegative, aWhole, aFraction := amountParts(a)
+	bNegative, bWhole, bFraction := amountParts(b)
+	if !bytes.Equal(aWhole, bWhole) || !bytes.Equal(aFraction, bFraction) {
+		return false
+	}
+	return aNegative == bNegative || len(aWhole)+len(aFraction) == 0
+}
+
+// amountParts da el signo, la parte entera sin ceros delante y la fracción
+// sin ceros al final de un número JSON sin exponente.
+func amountParts(text []byte) (negative bool, whole, fraction []byte) {
+	if text[0] == '-' {
+		negative, text = true, text[1:]
+	}
+	whole, fraction, _ = bytes.Cut(text, []byte("."))
+	return negative, bytes.TrimLeft(whole, "0"), bytes.TrimRight(fraction, "0")
 }
 
 // quantityValue reads the value of a FHIR Quantity: a number, on an object that
@@ -2912,7 +3343,20 @@ func (o *ObjectValue) money() (decimal.Decimal, string, bool) {
 //
 // A value beyond the decimals this engine holds is reported as
 // ErrDecimalRange: the object is a quantity, but its value overflows.
+//
+// Solo una cantidad por su tipo se lee así, también más allá de la cota: un
+// objeto con modelo que no es Quantity (una adjudicación) no desborda como una.
 func (o *ObjectValue) quantityValue() (decimal.Decimal, bool, error) {
+	// Solo una cantidad se convierte, como en el validador de HL7, que mapea
+	// los tipos llamados Quantity y ningún otro: una adjudicación también
+	// tiene un valor numérico, y leídas como cantidades dos con el mismo valor
+	// eran iguales sin importar su categoría. Un objeto de tipo desconocido,
+	// un valor solo y sin modelo, puede serlo y se convierte como antes. El
+	// tipo se pregunta antes que el valor, para que uno más allá de la cota no
+	// sea un desborde (027, A6)
+	if t := o.Type(); t != typeObject && !quantityTypes[t] {
+		return decimal.Decimal{}, false, nil
+	}
 	valueBytes, dataType, _, err := jsonparser.Get(o.data, "value")
 	if err != nil || dataType != jsonparser.Number || !jsonNumber(valueBytes) {
 		return decimal.Decimal{}, false, nil
@@ -2920,8 +3364,8 @@ func (o *ObjectValue) quantityValue() (decimal.Decimal, bool, error) {
 	if _, isMoney := o.stringField("currency"); isMoney {
 		return decimal.Decimal{}, false, nil
 	}
-	// Read as Get reads any decimal in a resource, so that a zero written
-	// beyond the bound is a zero
+	// Se lee como Get lee cualquier decimal de un recurso, para que un cero
+	// escrito más allá de la cota sea un cero
 	val, err := ReadDecimal(string(valueBytes))
 	if err != nil {
 		return decimal.Decimal{}, false, nil

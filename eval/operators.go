@@ -670,7 +670,7 @@ func equalPair(left, right types.Value) (pairVerdict, error) {
 		return verdict, err
 	}
 
-	if !itemsEqual(left, right) {
+	if !left.Equal(right) {
 		return pairUnequal, nil
 	}
 	return pairEqual, nil
@@ -718,30 +718,6 @@ func quantityPairVerdict(left, right types.Value) (verdict pairVerdict, isQuanti
 		return pairEqual, true, nil
 	}
 	return pairUnequal, false, nil
-}
-
-// itemsEqual compares two items that are neither temporals nor quantities. Two
-// Money values compare by amount and currency, which the comparison of their
-// written JSON would not do.
-func itemsEqual(left, right types.Value) bool {
-	if left.Equal(right) {
-		return true
-	}
-	return moneyEqual(left, right)
-}
-
-// moneyEqual reports two Money values with the same amount and currency.
-func moneyEqual(left, right types.Value) bool {
-	lo, ok := left.(*types.ObjectValue)
-	if !ok {
-		return false
-	}
-	ro, ok := right.(*types.ObjectValue)
-	if !ok {
-		return false
-	}
-	same, _ := types.MoneyEqual(lo, ro)
-	return same
 }
 
 // NotEqual returns true if left != right.

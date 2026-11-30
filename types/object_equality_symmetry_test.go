@@ -38,6 +38,9 @@ func reversedMembers(text string) string {
 var symmetryChildren = []string{
 	`"x"`, `{}`, `{"id":"e"}`, `[{}]`, `null`, `[{"id":"e"},null]`, `["x"]`, `[null,"x"]`, `[]`,
 	`{"resourceType":"X"}`, `1`, `{"value":1,"code":"1"}`, `{"value":1.5,"code":"Cel"}`, `{"value":274.6,"code":"K"}`,
+	// Plan 027: Quantity y Money anidados, con ids distintos, que se comparan como JSON
+	`{"value":1,"unit":"mg","id":"a"}`, `{"value":1,"unit":"mg","id":"b"}`, `{"value":1000,"unit":"ug"}`,
+	`{"value":10,"currency":"USD","id":"a"}`, `{"value":10.0,"currency":"USD","id":"b"}`, `{"value":10,"currency":"EUR"}`,
 }
 
 // symmetryKeys son las claves de un objeto generado.
