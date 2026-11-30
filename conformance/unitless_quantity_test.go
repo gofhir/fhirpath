@@ -108,9 +108,9 @@ func unitlessCases(version string) []unitlessCase {
 		{"Ratio denominator", unitlessRatioFixture, "Observation.valueRatio.denominator = 1 '1'", "true", "", true, "plan A6: SimpleQuantity in R5, Quantity in R4"},
 		{"Range low", unitlessRangeAscFixture, "Observation.valueRange.low = 1 '1'", "true", "", true, "plan A6: SimpleQuantity"},
 
-		// Fuera de 026: no cambia (FP-28, plan 025 C2)
-		{"ua in ub", obs, "{ua} in {ub}", "false", "", true, "pin FP-28: membership compares the objects, id included"},
-		{"distinct of ua and ub", obs, "{ua}.combine({ub}).distinct().count() = 2", "true", "", true, "pin FP-28"},
+		// 027 closes FP-28: membership follows = for two Quantities, id ignored
+		{"ua in ub", obs, "{ua} in {ub}", "true", "", true, "027: membership follows =, id ignored"},
+		{"distinct of ua and ub", obs, "{ua}.combine({ub}).distinct().count() = 2", "false", "", true, "027: equal Quantities are duplicates"},
 		{"nested ranges ~", obs, "Observation.referenceRange[1] ~ Observation.referenceRange[2]", "false", "", true, "pin plan 025 C2: nested Quantities by shape, id counts"},
 		{"nested ranges =", obs, "Observation.referenceRange[1] = Observation.referenceRange[2]", "false", "", true, "pin plan 025 C2"},
 

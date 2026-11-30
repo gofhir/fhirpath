@@ -1,0 +1,1 @@
+{"resourceType":"Claim","id":"c","status":"active","use":"claim","created":"2020-01-01","item":[{"sequence":1,"net":{"value":10,"currency":"USD","id":"a"}},{"sequence":2,"net":{"currency":"USD","value":10.0,"id":"b"}}]}

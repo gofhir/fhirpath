@@ -80,12 +80,7 @@ func (c Collection) Take(n int) Collection {
 
 // Contains returns true if the collection contains a value equal to v.
 func (c Collection) Contains(v Value) bool {
-	for _, item := range c {
-		if item.Equal(v) {
-			return true
-		}
-	}
-	return false
+	return containsScan(c, v)
 }
 
 // Distinct returns a new collection with duplicate values removed.

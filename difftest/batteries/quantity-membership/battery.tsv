@@ -1,0 +1,160 @@
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].low ~ Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].high contains Observation.referenceRange[0].low	4.0.1
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.union(Observation.referenceRange[0].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[0].high).distinct().count()	4.0.1
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[0].high).isDistinct()	4.0.1
+obs.json	Observation.referenceRange[0].low.intersect(Observation.referenceRange[0].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.exclude(Observation.referenceRange[0].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.subsetOf(Observation.referenceRange[0].high)	4.0.1
+obs.json	Observation.referenceRange[0].low.supersetOf(Observation.referenceRange[0].high)	4.0.1
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[1].low	4.0.1
+obs.json	Observation.referenceRange[0].low ~ Observation.referenceRange[1].low	4.0.1
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[1].low	4.0.1
+obs.json	Observation.referenceRange[1].low contains Observation.referenceRange[0].low	4.0.1
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[1].low).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.union(Observation.referenceRange[1].low).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].low).distinct().count()	4.0.1
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].low).isDistinct()	4.0.1
+obs.json	Observation.referenceRange[0].low.intersect(Observation.referenceRange[1].low).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.exclude(Observation.referenceRange[1].low).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.subsetOf(Observation.referenceRange[1].low)	4.0.1
+obs.json	Observation.referenceRange[0].low.supersetOf(Observation.referenceRange[1].low)	4.0.1
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[0].low ~ Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[1].high contains Observation.referenceRange[0].low	4.0.1
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[1].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.union(Observation.referenceRange[1].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].high).distinct().count()	4.0.1
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].high).isDistinct()	4.0.1
+obs.json	Observation.referenceRange[0].low.intersect(Observation.referenceRange[1].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.exclude(Observation.referenceRange[1].high).count()	4.0.1
+obs.json	Observation.referenceRange[0].low.subsetOf(Observation.referenceRange[1].high)	4.0.1
+obs.json	Observation.referenceRange[0].low.supersetOf(Observation.referenceRange[1].high)	4.0.1
+obs.json	Observation.referenceRange[2].low = Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].low ~ Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].low in Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].high contains Observation.referenceRange[2].low	4.0.1
+obs.json	(Observation.referenceRange[2].low | Observation.referenceRange[2].high).count()	4.0.1
+obs.json	Observation.referenceRange[2].low.union(Observation.referenceRange[2].high).count()	4.0.1
+obs.json	Observation.referenceRange[2].low.combine(Observation.referenceRange[2].high).distinct().count()	4.0.1
+obs.json	Observation.referenceRange[2].low.combine(Observation.referenceRange[2].high).isDistinct()	4.0.1
+obs.json	Observation.referenceRange[2].low.intersect(Observation.referenceRange[2].high).count()	4.0.1
+obs.json	Observation.referenceRange[2].low.exclude(Observation.referenceRange[2].high).count()	4.0.1
+obs.json	Observation.referenceRange[2].low.subsetOf(Observation.referenceRange[2].high)	4.0.1
+obs.json	Observation.referenceRange[2].low.supersetOf(Observation.referenceRange[2].high)	4.0.1
+obs.json	Observation.referenceRange[3].low = Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].low ~ Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].low in Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].high contains Observation.referenceRange[3].low	4.0.1
+obs.json	(Observation.referenceRange[3].low | Observation.referenceRange[3].high).count()	4.0.1
+obs.json	Observation.referenceRange[3].low.union(Observation.referenceRange[3].high).count()	4.0.1
+obs.json	Observation.referenceRange[3].low.combine(Observation.referenceRange[3].high).distinct().count()	4.0.1
+obs.json	Observation.referenceRange[3].low.combine(Observation.referenceRange[3].high).isDistinct()	4.0.1
+obs.json	Observation.referenceRange[3].low.intersect(Observation.referenceRange[3].high).count()	4.0.1
+obs.json	Observation.referenceRange[3].low.exclude(Observation.referenceRange[3].high).count()	4.0.1
+obs.json	Observation.referenceRange[3].low.subsetOf(Observation.referenceRange[3].high)	4.0.1
+obs.json	Observation.referenceRange[3].low.supersetOf(Observation.referenceRange[3].high)	4.0.1
+obs.json	Observation.referenceRange[0].low in 1 'mg'	4.0.1
+obs.json	1 'mg' in Observation.referenceRange[0].low	4.0.1
+obs.json	(Observation.referenceRange[0].low | 1 'mg').count()	4.0.1
+obs.json	(Observation.referenceRange[0].low | 1000 'ug').count()	4.0.1
+obs.json	(1 'mg' | 1000 'ug').count()	4.0.1
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].low ~ Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].high contains Observation.referenceRange[0].low	5.0.0
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.union(Observation.referenceRange[0].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[0].high).distinct().count()	5.0.0
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[0].high).isDistinct()	5.0.0
+obs.json	Observation.referenceRange[0].low.intersect(Observation.referenceRange[0].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.exclude(Observation.referenceRange[0].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.subsetOf(Observation.referenceRange[0].high)	5.0.0
+obs.json	Observation.referenceRange[0].low.supersetOf(Observation.referenceRange[0].high)	5.0.0
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[1].low	5.0.0
+obs.json	Observation.referenceRange[0].low ~ Observation.referenceRange[1].low	5.0.0
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[1].low	5.0.0
+obs.json	Observation.referenceRange[1].low contains Observation.referenceRange[0].low	5.0.0
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[1].low).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.union(Observation.referenceRange[1].low).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].low).distinct().count()	5.0.0
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].low).isDistinct()	5.0.0
+obs.json	Observation.referenceRange[0].low.intersect(Observation.referenceRange[1].low).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.exclude(Observation.referenceRange[1].low).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.subsetOf(Observation.referenceRange[1].low)	5.0.0
+obs.json	Observation.referenceRange[0].low.supersetOf(Observation.referenceRange[1].low)	5.0.0
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[0].low ~ Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[1].high contains Observation.referenceRange[0].low	5.0.0
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[1].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.union(Observation.referenceRange[1].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].high).distinct().count()	5.0.0
+obs.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[1].high).isDistinct()	5.0.0
+obs.json	Observation.referenceRange[0].low.intersect(Observation.referenceRange[1].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.exclude(Observation.referenceRange[1].high).count()	5.0.0
+obs.json	Observation.referenceRange[0].low.subsetOf(Observation.referenceRange[1].high)	5.0.0
+obs.json	Observation.referenceRange[0].low.supersetOf(Observation.referenceRange[1].high)	5.0.0
+obs.json	Observation.referenceRange[2].low = Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].low ~ Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].low in Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].high contains Observation.referenceRange[2].low	5.0.0
+obs.json	(Observation.referenceRange[2].low | Observation.referenceRange[2].high).count()	5.0.0
+obs.json	Observation.referenceRange[2].low.union(Observation.referenceRange[2].high).count()	5.0.0
+obs.json	Observation.referenceRange[2].low.combine(Observation.referenceRange[2].high).distinct().count()	5.0.0
+obs.json	Observation.referenceRange[2].low.combine(Observation.referenceRange[2].high).isDistinct()	5.0.0
+obs.json	Observation.referenceRange[2].low.intersect(Observation.referenceRange[2].high).count()	5.0.0
+obs.json	Observation.referenceRange[2].low.exclude(Observation.referenceRange[2].high).count()	5.0.0
+obs.json	Observation.referenceRange[2].low.subsetOf(Observation.referenceRange[2].high)	5.0.0
+obs.json	Observation.referenceRange[2].low.supersetOf(Observation.referenceRange[2].high)	5.0.0
+obs.json	Observation.referenceRange[3].low = Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].low ~ Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].low in Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].high contains Observation.referenceRange[3].low	5.0.0
+obs.json	(Observation.referenceRange[3].low | Observation.referenceRange[3].high).count()	5.0.0
+obs.json	Observation.referenceRange[3].low.union(Observation.referenceRange[3].high).count()	5.0.0
+obs.json	Observation.referenceRange[3].low.combine(Observation.referenceRange[3].high).distinct().count()	5.0.0
+obs.json	Observation.referenceRange[3].low.combine(Observation.referenceRange[3].high).isDistinct()	5.0.0
+obs.json	Observation.referenceRange[3].low.intersect(Observation.referenceRange[3].high).count()	5.0.0
+obs.json	Observation.referenceRange[3].low.exclude(Observation.referenceRange[3].high).count()	5.0.0
+obs.json	Observation.referenceRange[3].low.subsetOf(Observation.referenceRange[3].high)	5.0.0
+obs.json	Observation.referenceRange[3].low.supersetOf(Observation.referenceRange[3].high)	5.0.0
+obs.json	Observation.referenceRange[0].low in 1 'mg'	5.0.0
+obs.json	1 'mg' in Observation.referenceRange[0].low	5.0.0
+obs.json	(Observation.referenceRange[0].low | 1 'mg').count()	5.0.0
+obs.json	(Observation.referenceRange[0].low | 1000 'ug').count()	5.0.0
+obs.json	(1 'mg' | 1000 'ug').count()	5.0.0
+edge.json	Observation.referenceRange[0].low = Observation.referenceRange[0].high	4.0.1
+edge.json	Observation.referenceRange[0].low in Observation.referenceRange[0].high	4.0.1
+edge.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].high).count()	4.0.1
+edge.json	Observation.referenceRange[1].low = Observation.referenceRange[1].high	4.0.1
+edge.json	Observation.referenceRange[1].low in Observation.referenceRange[1].high	4.0.1
+edge.json	(Observation.referenceRange[1].low | Observation.referenceRange[1].high).count()	4.0.1
+edge.json	Observation.referenceRange[2].low = Observation.referenceRange[2].high	4.0.1
+edge.json	Observation.referenceRange[2].low in Observation.referenceRange[2].high	4.0.1
+edge.json	(Observation.referenceRange[2].low | Observation.referenceRange[2].high).count()	4.0.1
+edge.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].low).count()	4.0.1
+edge.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[0].low).isDistinct()	4.0.1
+claim.json	Claim.item[0].net = Claim.item[1].net	4.0.1
+claim.json	Claim.item[0].net in Claim.item[1].net	4.0.1
+claim.json	(Claim.item[0].net | Claim.item[1].net).count()	4.0.1
+claim.json	Claim.item.net.isDistinct()	4.0.1
+edge.json	Observation.referenceRange[0].low = Observation.referenceRange[0].high	5.0.0
+edge.json	Observation.referenceRange[0].low in Observation.referenceRange[0].high	5.0.0
+edge.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].high).count()	5.0.0
+edge.json	Observation.referenceRange[1].low = Observation.referenceRange[1].high	5.0.0
+edge.json	Observation.referenceRange[1].low in Observation.referenceRange[1].high	5.0.0
+edge.json	(Observation.referenceRange[1].low | Observation.referenceRange[1].high).count()	5.0.0
+edge.json	Observation.referenceRange[2].low = Observation.referenceRange[2].high	5.0.0
+edge.json	Observation.referenceRange[2].low in Observation.referenceRange[2].high	5.0.0
+edge.json	(Observation.referenceRange[2].low | Observation.referenceRange[2].high).count()	5.0.0
+edge.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].low).count()	5.0.0
+edge.json	Observation.referenceRange[0].low.combine(Observation.referenceRange[0].low).isDistinct()	5.0.0
+claim.json	Claim.item[0].net = Claim.item[1].net	5.0.0
+claim.json	Claim.item[0].net in Claim.item[1].net	5.0.0
+claim.json	(Claim.item[0].net | Claim.item[1].net).count()	5.0.0
+claim.json	Claim.item.net.isDistinct()	5.0.0

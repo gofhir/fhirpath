@@ -1449,7 +1449,10 @@ named Quantity. A Money compares with no quantity, so `comparable()` on one is
 false, as fhirpath.js and the HL7 validator answer; up to 1.14.1 it was empty.
 Two Money values compare under `=` by amount and currency, so 30 USD equals 30.0 USD however each is written, and — new, since a Money read
 as a quantity had no unit — no longer equals 30 EUR. Under `~` they compare as
-the objects they are, as every complex type does.
+the objects they are, as every complex type does. The operations FHIRPath
+defines by `=` follow it: two Money of 10 and 10.0 USD with different ids are
+one item under `|`, `distinct()` and `in`, where both references keep two
+(plan 027, D2).
 
 ## A divergence taken on purpose: a complex value's date/time children compare as written
 
@@ -2535,6 +2538,38 @@ nested in a complex value compares as the object it is.
 FHIRPath's text agrees: a FHIR Quantity maps to a System.Quantity, and "the
 dimensions of each quantity must be the same, but not necessarily the unit".
 
+### Set operations decide as `=` does
+
+Measured in the HL7 validator 6.10.2; battery
+`difftest/batteries/quantity-membership`.
+
+`in`, `contains`, `|`, `union()`, `distinct()`, `isDistinct()`,
+`intersect()`, `exclude()`, `subsetOf()`, `supersetOf()` and `repeat()` take
+two items as the same exactly where `=` is true, as FHIRPath 3.0.0 defines
+them: "items are considered duplicates if and only if the equals (`=`)
+operator returns `true`". Two FHIR Quantities read from a resource are one item
+when `=` reads them as equal quantities: `1 'mg'` with ids `a` and `b`,
+`1 'mg'` and `1000 'ug'`, `1 'mg'` displayed `milligram`, UCUM `1 'a'` and
+`12 'mo'`. Up to 1.16.8 `=` read them so and every other operation compared the
+objects, `id` included (FP-28): `low = low'` was true and `low in low'` false.
+The validator answers as this engine now does, except `subsetOf()` and
+`supersetOf()` (below); fhirpath.js compares the objects under `=` too.
+
+Where `=` is not symmetric, the operations inherit it: between calendar
+units (FP-21) and between a number and a quantity of a unit of tiny scale
+(FP-30), an operation agrees with `=` in one of the two orders.
+
+Two exceptions follow from choices recorded elsewhere. Two FHIR Quantities
+beyond the decimal bound with the same value and unit are one item, though
+`=` between them is empty (see [The range of a Decimal](#decisions-taken-where-the-specification-is-silent)):
+both references take them as one, and `repeat()` over data that yields such a
+quantity again still stops (plan 027, D1). Two Money compare by amount and
+currency, as under `=` (plan 027, D2).
+
+`repeat()` keeps the first of two equal Quantities, so what only the second
+holds, an extension say, is not reached through it: the text's "new items (as
+determined by the equals (`=`) operator)".
+
 ### Measured, and not followed
 
 Where the validator answers with an error, or two of its answers cannot both
@@ -2557,6 +2592,8 @@ any other jar unless run with `-java-unpinned`, whose answers are marked
 | `~` between two Dosages whose `timeOfDay` children are equivalent | an error | true, as fhirpath.js answers `timeOfDay ~ timeOfDay` | No behavior to follow; the children are equivalent, so the Dosages are (#263) |
 | A FHIR Quantity with neither code nor unit, `{"value": 1}`, against `1` or another unitless one: `u = 1`, `u.comparable(h)`, `u = u'` | `= 1` false; `comparable()` false, though `u <= h` is true; `=` empty, `~` an error | true, as `1 '1'` answers (plan 026) | FHIRPath's default unit `'1'` makes `23 = 23 '1'` true, and rng-2 needs a unitless Range to order. fhirpath.js reads none of these as a quantity and answers false. Two that differ only in `id` are equal and equivalent, as with a unit, where the validator agrees (FP-27) |
 | R5's rng-2 over a unitless Range from 3 to 1 | true: its `lowBoundary()` of a unitless Quantity is the Quantity itself | false: the boundaries 2.5 and 1.5 compare | A Range out of order (JAVA-18) |
+| `low.subsetOf(low')` and `supersetOf()` between two FHIR Quantities `=` reads as equal (`1 'mg'` with ids `a` and `b`, `1 'mg'` and `1000 'ug'`) | false, while its `low in low'` and `low.intersect(low')` find the item | true | FHIRPath: subsetOf is true "if all items in the input collection are members of the collection passed as the other argument", and membership is by `=` (JAVA-19, plan 027) |
+| Two Money of 10 and 10.0 USD with different ids under `=`, `in`, `\|`, `isDistinct()` | unequal, two items, as fhirpath.js answers | equal, one item | Money compares under `=` by amount and currency, a choice recorded with the Quantity mapping; the set operations follow `=` (plan 027, D2) |
 | `a = b` between complex values, `b` with a child more | `a = b` true, `b = a` false | false, false | Equality that is not symmetric |
 | `~` between complex values whose primitive carries an element beside another value: `"given": ["x", "y"], "_given": [null, {"id": "e"}]` against `"_given": [{"id": "e"}, null]` | true, a primitive compared by its value alone | false, as fhirpath.js answers | "For complex types, equivalence requires all child properties to be equivalent, recursively", and the element beside a value is that item's: an extension on the second given is not one on the first. The validator answers true too for an element against none, `"given": ["x"], "_given": [{"id": "e"}]` against `"given": ["x"]`. Where a position holds only an element, `"given": [null, "y"], "_given": [{"id": "e"}, null]` against `"given": ["y"], "_given": [{"id": "e"}]`, it answers false, as fhirpath.js and this engine do (#175) |
 | `~` between quantities in different units: `2.4 'm' ~ 200 'cm'` | true; `1.501 'kg' ~ 1500 'g'` false | false; false | Coherent: both sides in the UCUM base unit, rounded to the less precise. Matching it means rewriting quantity equivalence, and no published constraint compares quantities in different units with `~` |
@@ -2650,7 +2687,7 @@ was reasoned or accidental.
 | Question | Decision | Why |
 |---|---|---|
 | `Integer` range, and `Long` | 64 bits, with no separate `Long` type | The specification's `Integer` is 32 bits and its `Long` — STU content — is 64. An `int64` Integer already spans that range, and FHIR's own `integer64` says the values occur. See above |
-| The range of a Decimal | Computed with up to 1000 digits before the point, and none further than 1000 places after it. A result beyond, reached by arithmetic, `round()`, a unit conversion, written as a literal or from a string by `toDecimal()`, is an overflow and reads as empty. The bound is the engine's alone: a decimal is read from text by its own decoder, so shopspring/decimal's `MaxDecodeExponent` (10,000 by default since v1.5) and any other process-wide setting of the library do not move it, and a Unicode minus is no sign (#235). Nor do the library's other process-wide settings, which a program embedding the engine may change: a decimal is written, divided to 16 places and scaled by the engine, so `TrimTrailingZeros`, `UseScientificNotation`, `DivisionPrecision` or a lowered `MaxDecodeExponent` change no result (#237). A decimal read from a resource beyond the bound is held as written and compared exactly (one whose places past the bound are all zeros, `1.000…0` with 1001 zeros, is read at the bound's scale, as a zero written `0e2000` is, and computes as 1), but computing with it overflows the same way: see [A decimal a resource holds beyond the bound is read](#a-decimal-a-resource-holds-beyond-the-bound-is-read) (#232). A FHIR Quantity whose value is beyond the bound is still there, an object, but compares as nothing: `=` and `<` against a quantity, or a number of its dimension, empty, `=` against a number of another dimension false, arithmetic and the math functions over it empty, `~` false, written alike or not, and it sorts as an empty key. A decimal beyond the bound against a quantity in the same unit, or with none, compares exactly, as against a number; against one in another unit, `1e1000 = 1e997 '10*3'`, it is empty: only converting one side decides it. A Money's amount beyond the bound compares exactly, as a decimal does. A function computed in float64 whose result is infinite, `1000.exp()`, overflows the same way, as does a product or quotient of quantities, which the UCUM library computes in float64 with each unit's scale, where an operand or the result is past float64's range. `round()` with a negative precision past the bound rounds to zero, found without rounding there; see [Math](#math) | "Implementations can provide support for larger decimals and higher precision, but must provide at least the range and precision defined here", (-10^28+1)/10^8 to (10^28-1)/10^8, and "Operations that cause arithmetic overflow or underflow will result in empty". FHIR's decimal allows an exponent of nine digits, so the bound is the engine's. A decimal is held exactly, so one written `1E8227822` is a number of eight million digits: computing with it wrote them out, half a second for each `=`, more than five for `round()`, and more than eight for `~`; a zero written `0E2000000000` was two billion zeroes. What it costs: a range check on each decimal computed, which counts digits only near the bound; arithmetic over 500 values measures no different from before |
+| The range of a Decimal | Computed with up to 1000 digits before the point, and none further than 1000 places after it. A result beyond, reached by arithmetic, `round()`, a unit conversion, written as a literal or from a string by `toDecimal()`, is an overflow and reads as empty. The bound is the engine's alone: a decimal is read from text by its own decoder, so shopspring/decimal's `MaxDecodeExponent` (10,000 by default since v1.5) and any other process-wide setting of the library do not move it, and a Unicode minus is no sign (#235). Nor do the library's other process-wide settings, which a program embedding the engine may change: a decimal is written, divided to 16 places and scaled by the engine, so `TrimTrailingZeros`, `UseScientificNotation`, `DivisionPrecision` or a lowered `MaxDecodeExponent` change no result (#237). A decimal read from a resource beyond the bound is held as written and compared exactly (one whose places past the bound are all zeros, `1.000…0` with 1001 zeros, is read at the bound's scale, as a zero written `0e2000` is, and computes as 1), but computing with it overflows the same way: see [A decimal a resource holds beyond the bound is read](#a-decimal-a-resource-holds-beyond-the-bound-is-read) (#232). A FHIR Quantity whose value is beyond the bound is still there, an object, but compares as nothing: `=` and `<` against a quantity, or a number of its dimension, empty, `=` against a number of another dimension false, arithmetic and the math functions over it empty, `~` false, written alike or not, and it sorts as an empty key; under `|`, `distinct()`, `in` and the other operations FHIRPath defines by `=`, two with the same value and unit are one item, as in both references (plan 027, D1). A decimal beyond the bound against a quantity in the same unit, or with none, compares exactly, as against a number; against one in another unit, `1e1000 = 1e997 '10*3'`, it is empty: only converting one side decides it. A Money's amount beyond the bound compares exactly, as a decimal does. A function computed in float64 whose result is infinite, `1000.exp()`, overflows the same way, as does a product or quotient of quantities, which the UCUM library computes in float64 with each unit's scale, where an operand or the result is past float64's range. `round()` with a negative precision past the bound rounds to zero, found without rounding there; see [Math](#math) | "Implementations can provide support for larger decimals and higher precision, but must provide at least the range and precision defined here", (-10^28+1)/10^8 to (10^28-1)/10^8, and "Operations that cause arithmetic overflow or underflow will result in empty". FHIR's decimal allows an exponent of nine digits, so the bound is the engine's. A decimal is held exactly, so one written `1E8227822` is a number of eight million digits: computing with it wrote them out, half a second for each `=`, more than five for `round()`, and more than eight for `~`; a zero written `0E2000000000` was two billion zeroes. What it costs: a range check on each decimal computed, which counts digits only near the bound; arithmetic over 500 values measures no different from before |
 | Max precision for `lowBoundary`/`highBoundary` | 18 places; empty past them | 3.0.0 says explicitly: above "the maximum possible precision of the implementation", return empty. FHIR caps decimal at 18 digits in all, so a FHIR decimal has at most 17 places, and at 18 its boundaries are the exact edges of what it stands for. fhirpath.js stops at 8 (`FP_Decimal.MAX_PRECISION`) and the validator at 16 (`precision < 17`); neither gives a reason, and they disagree from 9 to 16 |
 | `sort` direction syntax | Accept both `desc`/`asc` and the leading `-` | 3.0.0 defines `desc`; the suite tests `-` and marks those cases as prototype |
 | `type()` completeness | Emit `SimpleTypeInfo` and `ClassInfo`; omit `ClassInfo.element`, `ListTypeInfo`, `TupleTypeInfo` | They need element enumeration and declared cardinality, which the `Model` interface does not expose. Reading them off the instance would describe the value, not the type |

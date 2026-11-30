@@ -1,0 +1,4 @@
+{"resourceType":"Observation","id":"x","status":"final","code":{"text":"x"},"referenceRange":[
+{"low":{"value":1e1000,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg"},"high":{"value":1e1000,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg"}},
+{"low":{"value":1,"unit":"a","system":"http://unitsofmeasure.org","code":"a"},"high":{"value":12,"unit":"mo","system":"http://unitsofmeasure.org","code":"mo"}},
+{"low":{"value":1,"comparator":"<","unit":"mg","system":"http://unitsofmeasure.org","code":"mg"},"high":{"value":1,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg"}}]}

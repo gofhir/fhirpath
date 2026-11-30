@@ -150,6 +150,12 @@ func checkSetOperations(t *testing.T, label string, c, other Collection) {
 		if got, want := a.SupersetOf(b), supersetOfRef(a, b); got != want {
 			t.Errorf("%s SupersetOf = %v, want %v\n c = %s\n other = %s", label, got, want, describe(a), describe(b))
 		}
+		// Collection.Contains, el recorrido sin índice de in y contains
+		for _, v := range b {
+			if got, want := a.Contains(v), containsRef(a, v); got != want {
+				t.Errorf("%s Contains(%s) = %v, want %v\n c = %s", label, describe(Collection{v}), got, want, describe(a))
+			}
+		}
 	}
 }
 
@@ -169,6 +175,11 @@ func mustTime(s string) Time              { return mustValue(NewTime(s)) }
 func object(data string) *ObjectValue     { return NewObjectValue([]byte(data)) }
 func typed(data, t string) *ObjectValue   { return NewObjectValueWithType([]byte(data), t) }
 func quantityObject(v, unit string) Value { return object(`{"value":` + v + `,"unit":"` + unit + `"}`) }
+
+// ucumObject es un Quantity FHIR con código UCUM, que a y mo llevan a year y month
+func ucumObject(v, code string) Value {
+	return object(`{"value":` + v + `,"system":"http://unitsofmeasure.org","code":"` + code + `"}`)
+}
 
 // setFamilies son grupos de valores que se parecen entre sí a propósito: los
 // que son iguales con otra escritura, otro tipo o otra metadata, y los que lo
@@ -258,6 +269,16 @@ func fillerStrings(prefix string, n int) Collection {
 	return out
 }
 
+// fillerObjects son n objetos distintos de todo lo demás, que no pueden ser
+// cantidad ni Money.
+func fillerObjects(prefix string, n int) Collection {
+	out := make(Collection, n)
+	for i := range out {
+		out[i] = object(fmt.Sprintf(`{"id":"%s-%d"}`, prefix, i))
+	}
+	return out
+}
+
 // drawSet toma n valores de las familias, varios de la misma.
 func drawSet(rng *rand.Rand, families [][]Value, n int) Collection {
 	out := make(Collection, n)
@@ -333,12 +354,22 @@ func orders(values Collection, f func(Collection)) {
 // solo y con relleno sobre el umbral, donde las operaciones de pertenencia
 // pasan por el índice.
 func TestAsymmetricAndNontransitiveGroups(t *testing.T) {
-	a, b, c := quantityObject("1", "g"), mustQuantity("1 'g'"), quantityObject("1000", "mg")
+	// A = B y B = C, pero A != C: = no es transitiva entre unidades de calendario
+	// (un mes de calendario son 30 días). Hasta 027 lo era entre un objeto 1 g,
+	// 1 'g' y un objeto 1000 mg; desde 027 los dos objetos son iguales
+	a, b, c := mustQuantity("1 year"), mustQuantity("12 months"), mustQuantity("360 days")
 	groups := map[string]Collection{
-		"year and month":    {mustQuantity("0.0833333333333333 year"), mustQuantity("1 month")},
-		"one":               {NewInteger(1), mustDecimal("1.0"), mustQuantity("1 '1'"), quantityObject("1", "1")},
-		"datetime and date": {setDateTime("2020-01-01T10:00:00+00:00"), setDateTime("2020-01-01T11:00:00+01:00"), setDate("2020-01-01")},
-		"A, B and C":        {a, b, c},
+		"year and month": {mustQuantity("0.0833333333333333 year"), mustQuantity("1 month")},
+		// la misma pareja leída de un recurso: el recorrido y el índice la comparan
+		// en el mismo sentido, guardado.Equal(valor)
+		"year and month objects": {ucumObject("0.0833333333333333", "a"), ucumObject("1", "mo")},
+		// un objeto contra una cantidad del sistema, en los dos papeles: el
+		// recorrido compara también ese par en el sentido guardado.Equal(valor)
+		"year object and month quantity": {ucumObject("0.0833333333333333", "a"), mustQuantity("1 month")},
+		"year quantity and month object": {mustQuantity("0.0833333333333333 year"), ucumObject("1", "mo")},
+		"one":                            {NewInteger(1), mustDecimal("1.0"), mustQuantity("1 '1'"), quantityObject("1", "1")},
+		"datetime and date":              {setDateTime("2020-01-01T10:00:00+00:00"), setDateTime("2020-01-01T11:00:00+01:00"), setDate("2020-01-01")},
+		"A, B and C":                     {a, b, c},
 	}
 	for name, group := range groups {
 		for _, pad := range []int{0, indexFrom - 1, indexFrom, indexFrom + 1} {
@@ -355,6 +386,26 @@ func TestAsymmetricAndNontransitiveGroups(t *testing.T) {
 			})
 			if count == 0 {
 				t.Fatalf("%s: nothing ran", name)
+			}
+			// Collection.Contains de cada uno en una colección con el otro: sin
+			// el mismo valor al lado, el sentido de la comparación decide
+			// y por el índice, con relleno de cadenas y de objetos: un objeto
+			// que no es igual por su JSON pasa el recorrido a la lectura por tipo
+			for _, stored := range group {
+				for _, v := range group {
+					for _, filler := range []Collection{fillerStrings("p", pad), fillerObjects("p", pad)} {
+						c := append(append(Collection{}, filler...), stored)
+						want := containsRef(c, v)
+						if got := c.Contains(v); got != want {
+							t.Errorf("%s pad %d: [%s].Contains(%s) = %v, want %v", name, pad, describe(Collection{stored}), describe(Collection{v}), got, want)
+						}
+						var x EqualityIndex
+						x.init(c, UnknownQueries)
+						if got := x.Contains(v); got != want {
+							t.Errorf("%s pad %d: index [%s].Contains(%s) = %v, want %v", name, pad, describe(Collection{stored}), describe(Collection{v}), got, want)
+						}
+					}
+				}
 			}
 		}
 	}

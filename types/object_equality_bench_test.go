@@ -91,4 +91,16 @@ func BenchmarkObjectEqualityPlainCheck(b *testing.B) {
 			}
 		})
 	}
+	// Los mismos dos pacientes, privados como en una evaluación que los compara
+	// muchas veces: lo que cada uno guarda de sí mismo ya está.
+	x, y := object(longPatient("one")), object(longPatient("two"))
+	x.MarkPrivate()
+	y.MarkPrivate()
+	_ = x.Equal(y)
+	b.Run("LongPatientsDifferLatePrivate", func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			_ = x.Equal(y)
+		}
+	})
 }

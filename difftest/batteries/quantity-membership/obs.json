@@ -1,0 +1,5 @@
+{"resourceType":"Observation","id":"x","status":"final","code":{"text":"x"},"referenceRange":[
+{"low":{"value":1,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg","id":"a"},"high":{"value":1,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg","id":"b"}},
+{"low":{"value":1000,"unit":"ug","system":"http://unitsofmeasure.org","code":"ug"},"high":{"value":1.0,"unit":"milligram","system":"http://unitsofmeasure.org","code":"mg"}},
+{"low":{"value":1,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg"},"high":{"value":1,"system":"http://unitsofmeasure.org","code":"mg","unit":"mg"}},
+{"low":{"value":1,"unit":"cm","system":"http://unitsofmeasure.org","code":"cm"},"high":{"value":1,"unit":"s","system":"http://unitsofmeasure.org","code":"s"}}]}
