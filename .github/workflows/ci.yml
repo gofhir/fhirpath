@@ -115,8 +115,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
+      # The race detector and coverage run apart: together, every coverage
+      # counter is an atomic operation the detector tracks, and the types
+      # package went from about a minute to past the 10-minute test timeout.
       - name: Run tests
-        run: go test -v -race -coverprofile=coverage.txt -covermode=atomic ./...
+        run: go test -v -race ./...
+
+      - name: Measure coverage
+        run: go test -coverprofile=coverage.txt -covermode=atomic ./...
 
       # The conformance harness is a separate module so that the engine's go.mod
       # stays free of the FHIR model packages. The spec-case quotes are not
