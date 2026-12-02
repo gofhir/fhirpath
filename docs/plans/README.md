@@ -1,9 +1,13 @@
 # Resume point
 
-- **Active increment:** none. Next candidate: FP-31 (an `EqualityIndex` key
-  for FHIR Quantities from the UCUM canonical form; `distinct()` over
-  Quantity objects is quadratic, ×1.15–1.26 vs the pre-027 engine end to
-  end). Other candidates: FP-29, FP-30, issues #249, #248, #242, FP-6.
+- **Active increment:** 028 (FP-31 + FP-32), closed 2026-12-02 and waiting
+  for the user's commit/PR. `=` and the order between quantities decide
+  exactly, and `EqualityIndex` keys a quantity by its exact UCUM canonical
+  form. Plan and evidence: `docs/plans/028-quantity-equality-key.md` (§8 has
+  three review rounds; R3-1 is a known loss by the user's decision, UC-1 =
+  gofhir/ucum#120; §9 is the closing). Next candidates: FP-34 (`a_j`/`mo_j`
+  against calendar days), FP-33 (logarithmic units), FP-29, FP-30, issues
+  #249, #248, #242, FP-6.
 - **Merged:** 027 (FP-28, `in`, `contains`, `distinct()` and `|` decide as
   `=` does) merged 2026-11-30 as fa22f03 (PR #275). Plan and evidence:
   `docs/plans/027-quantity-membership.md` (code review converged in round 6).

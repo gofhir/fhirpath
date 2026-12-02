@@ -225,14 +225,23 @@ func (q Quantity) Equal(other Value) bool {
 		// 1 written with 1001 zeros after the point is beyond the bound and is 1
 		return q.unitsAlike(o) && CompareDecimals(q.value, o.value) == 0
 	}
-
-	// Convert through the same exact path comparison uses, so that units that
-	// convert — including calendar keywords against their UCUM codes — agree.
-	rhs, err := o.valueIn(q)
-	if err != nil {
+	// En la misma unidad, o donde una no tiene unidad, nada se convierte:
+	// se comparan los decimales y no se arma ningún racional
+	if q.unitsAlike(o) {
+		return q.value.Equal(o.value)
+	}
+	// Un año o un mes, de calendario contra UCUM, no tienen unidad común: =
+	// queda vacío (Comparable) y Compare no ordena; Equal tampoco los iguala,
+	// para que in, distinct() y | decidan como = (1 'a' y 365.25 days)
+	if crossesCalendarYear(q.unit, o.unit) {
 		return false
 	}
-	return q.value.Equal(rhs)
+
+	// Unidades que se convierten son iguales cuando lo son los valores exactos,
+	// sin redondear la conversión: la respuesta no depende de qué lado se
+	// convierte
+	order, err := q.compareExact(o)
+	return err == nil && order == 0
 }
 
 // Equivalent checks equivalence with another value. As FHIRPath 3.0.0 has it,
@@ -482,14 +491,9 @@ func (q Quantity) Compare(other Value) (int, error) {
 		return 0, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, otherQ.unit)
 	}
 
-	// Express the right operand in the left operand's unit, so that the
-	// comparison is exact decimal arithmetic rather than a float round-trip
-	// through both canonical forms.
-	rhs, err := otherQ.valueIn(q)
-	if err != nil {
-		return 0, err
-	}
-	return q.value.Cmp(rhs), nil
+	// Se compara sobre los valores exactos, sin redondear la conversión, para
+	// que el orden concuerde con = y no dependa de qué lado se convierte
+	return q.compareExact(otherQ)
 }
 
 // Comparable reports whether the two quantities can be compared, that is
@@ -673,6 +677,68 @@ func (q Quantity) valueIn(target Quantity) (decimal.Decimal, error) {
 		return decimal.Decimal{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, target.unit, q.unit)
 	}
 	return converted, nil
+}
+
+// compareExact ordena dos cantidades de unidades distintas por sus valores
+// exactos, nunca por una conversión redondeada. Dos duraciones de calendario se
+// comparan por los largos del propio calendario, como decimales; una unidad UCUM
+// se convierte con los racionales de la biblioteca. Solo una unidad sin forma
+// racional, un logaritmo, vuelve a la conversión en coma flotante de valueIn.
+// Devuelve ErrIncompatibleUnits si las unidades no son conmensurables.
+func (q Quantity) compareExact(o Quantity) (int, error) {
+	// Dos duraciones de calendario se convierten dentro del calendario: los
+	// valores se comparan multiplicados cada uno por su largo, sin dividir
+	if lq, lo, ok := calendarLengths(q.unit, o.unit); ok {
+		return q.value.Mul(lq).Cmp(o.value.Mul(lo)), nil
+	}
+
+	from, to := convertibleUnit(o.unit), convertibleUnit(q.unit)
+	if from == to {
+		return q.value.Cmp(o.value), nil
+	}
+
+	// En una escala de razón, o por el factor es q cuando q por el divisor del
+	// factor es o por su dividendo: el factor se halla una vez por par de
+	// unidades, y lo que se multiplica son decimales exactos
+	factor, err := ucum.Factor(from, to)
+	if err == nil {
+		return q.value.Mul(decimal.NewFromBigInt(factor.Denom(), 0)).Cmp(o.value.Mul(decimal.NewFromBigInt(factor.Num(), 0))), nil
+	}
+	if !ucum.NotLinear(err) {
+		return 0, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, o.unit)
+	}
+
+	// Una escala con desplazamiento se convierte con los racionales de la
+	// biblioteca
+	converted, err := ucum.ConvertRat(o.value.Rat(), from, to)
+	if err == nil {
+		return q.value.Mul(decimal.NewFromBigInt(converted.Denom(), 0)).Cmp(decimal.NewFromBigInt(converted.Num(), 0)), nil
+	}
+	if !ucum.NotRational(err) {
+		return 0, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, o.unit)
+	}
+	approximate, err := o.valueIn(q)
+	if err != nil {
+		return 0, err
+	}
+	return q.value.Cmp(approximate), nil
+}
+
+// calendarLengths da los largos de dos palabras de calendario en una escala
+// común: un valor de una es un valor de la otra cuando coinciden los valores
+// por sus largos. ok es falso salvo que ambas sean palabras de calendario.
+func calendarLengths(left, right string) (l, r decimal.Decimal, ok bool) {
+	if !isCalendarUnit(left) || !isCalendarUnit(right) {
+		return l, r, false
+	}
+
+	// Year against month is the one pair that does not go through a duration
+	if leftFactor, ok := yearsAndMonths[left]; ok {
+		if rightFactor, ok := yearsAndMonths[right]; ok {
+			return decimal.NewFromInt(int64(leftFactor)), decimal.NewFromInt(int64(rightFactor)), true
+		}
+	}
+	return calendarUnitMilliseconds[left], calendarUnitMilliseconds[right], true
 }
 
 // dropTrailingZeros returns the value at its natural scale. Division runs at a

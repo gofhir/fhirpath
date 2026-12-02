@@ -2555,9 +2555,48 @@ objects, `id` included (FP-28): `low = low'` was true and `low in low'` false.
 The validator answers as this engine now does, except `subsetOf()` and
 `supersetOf()` (below); fhirpath.js compares the objects under `=` too.
 
-Where `=` is not symmetric, the operations inherit it: between calendar
-units (FP-21) and between a number and a quantity of a unit of tiny scale
-(FP-30), an operation agrees with `=` in one of the two orders.
+Where `=` is not symmetric, the operations inherit it: between a number and a
+quantity of a unit of tiny scale (FP-30), an operation agrees with `=` in one
+of the two orders.
+
+### Quantities compare on exact values
+
+Measured in fhirpath.js 5.2.0 and the HL7 validator 6.10.2; battery
+`difftest/batteries/quantity-exact-equality` (plan 028).
+
+`=` and the order between quantities in different units decide on the exact
+values, with no rounding of the conversion. This follows FHIRPath 3.0.0
+Quantity Equality, which converts "using the most granular unit of either
+input". Up to 1.16.8 the right operand was converted into the left one's unit
+and rounded to 34 places, so the answer could depend on the direction:
+`0.0416666666666666666666666666666667 'd' = 1 'h'` was true and the reverse
+false (FP-32), and so for years against months (FP-21). Both directions are
+now false.
+
+- **Linear units** compare through the library's exact factor.
+- **Units with an offset**, such as `Cel`, convert as rationals.
+- **Calendar durations** compare by their calendar lengths.
+- **Logarithmic units** keep the float conversion (FP-33).
+- **A UCUM year or month (`a`, `mo`) against a calendar duration** is neither
+  equal nor ordered. `1 'a' = 365.25 days` is empty, and `|` keeps both items,
+  as in fhirpath.js. Java answers true and keeps one. The other UCUM years and
+  months (`a_j`, `a_g`, `mo_j`, `mo_g`) still convert (FP-34).
+
+The operations FHIRPath defines by `=` find a Quantity through a key: its unit
+and value in the UCUM canonical form, exactly, so they no longer compare every
+pair. `distinct()` over 1,000 distinct quantities takes 1.3–1.6 ms, against 155 ms before, about 100 times faster (`BenchmarkDistinctQuantities1K`, FP-31).
+The following compare with every item, as before:
+
+- quantities with no unit;
+- calendar years and months;
+- a value beyond the decimal bound;
+- a unit the library does not read, one with no rational form, one longer than
+  64 bytes or with a number of three digits or more, and one whose exact scale
+  is over 4096 bits.
+
+A unit within those bounds can still cost the UCUM library about half a
+second to read, once per distinct unit (`'99.` sixteen times). It is a known
+loss, reported as gofhir/ucum#120 (UC-1).
 
 Two exceptions follow from choices recorded elsewhere. Two FHIR Quantities
 beyond the decimal bound with the same value and unit are one item, though
