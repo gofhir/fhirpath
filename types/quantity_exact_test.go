@@ -19,6 +19,8 @@ const (
 	citeGranular = `FHIRPath 3.0.0 Quantity Equality: "The comparison will be made using the most granular unit of either input"; "Once the units are the same, the values can be compared using simple decimal comparison, ignoring trailing zeroes"`
 	// citeJava es la medición del plan 028 §1.
 	citeJava = "Java (HL7 validator 6.10.2) measured, plan 028 §1"
+	// citeBoth029 cita la medición de plan 029: fhirpath.js y Java coinciden
+	citeBoth029 = "fhirpath.js 5.2.0 and Java (HL7 validator 6.10.2) both true, measured in plan 029 §1"
 	// citeCalendar es la tabla de unidades de calendario del texto.
 	citeCalendar = `FHIRPath 3.0.0 Quantity Equality: "calendar durations and definite quantity durations above seconds are considered unequal"; the calendar table gives 1 year = 12 months = 365 days`
 )
@@ -120,6 +122,17 @@ func truthCases() []exactCase {
 		// que in, distinct() y | decidan como = (fhirpath.js: vacío y 2 elementos)
 		{"a against 365.25 days", operand{"1", "a"}, operand{"365.25", "days"}, false, false, citeCalendar + `; 1 'a' is a definite duration above seconds and days a calendar duration`},
 		{"mo against 30.4375 days", operand{"1", "mo"}, operand{"30.4375", "days"}, false, false, citeCalendar + `; 1 'mo' is a definite duration above seconds and days a calendar duration`},
+		// Plan 029 (FP-34): los demás años y meses UCUM se convierten
+		// contra días de calendario. fhirpath.js 5.2.0 y Java 6.10.2 responden =
+		// verdadero y | un elemento en las seis: se sigue a los dos (regla de los
+		// tres motores); el texto nombra solo 'a' y 'mo' en su tabla de calendario
+		{"a_j against 365.25 days", operand{"1", "a_j"}, operand{"365.25", "days"}, true, true, citeBoth029},
+		{"a_g against 365.2425 days", operand{"1", "a_g"}, operand{"365.2425", "days"}, true, true, citeBoth029},
+		{"a_t against 365.24219 days", operand{"1", "a_t"}, operand{"365.24219", "days"}, true, true, citeBoth029},
+		{"mo_j against 30.4375 days", operand{"1", "mo_j"}, operand{"30.4375", "days"}, true, true, citeBoth029},
+		{"mo_g against 30.436875 days", operand{"1", "mo_g"}, operand{"30.436875", "days"}, true, true, citeBoth029},
+		{"mo_s against 29.53059 days", operand{"1", "mo_s"}, operand{"29.53059", "days"}, true, true, citeBoth029},
+		{"a_j against 8766 hours", operand{"1", "a_j"}, operand{"8766", "hours"}, true, true, citeBoth029},
 		{"Celsius against Kelvin", operand{"37", "Cel"}, operand{"310.15", "K"}, true, true, citeJava + ": 37 'Cel' = 310.15 'K' is true both ways"},
 		{"percent against a number", operand{"500", "%"}, operand{"5", ""}, true, true, citeJava + ": 500 '%' = 5 is true both ways; FHIRPath 3.0.0: 23 = 23 '1'"},
 		{"year against 12 months", operand{"1", "year"}, operand{"12", "months"}, true, true, citeCalendar},

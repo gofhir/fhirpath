@@ -2579,8 +2579,16 @@ now false.
 - **Logarithmic units** keep the float conversion (FP-33).
 - **A UCUM year or month (`a`, `mo`) against a calendar duration** is neither
   equal nor ordered. `1 'a' = 365.25 days` is empty, and `|` keeps both items,
-  as in fhirpath.js. Java answers true and keeps one. The other UCUM years and
-  months (`a_j`, `a_g`, `mo_j`, `mo_g`) still convert (FP-34).
+  as in fhirpath.js. Java answers true and keeps one.
+- **The other UCUM years and months** (`a_j`, `a_g`, `a_t`, `mo_j`, `mo_g`,
+  `mo_s`) convert against calendar days and hours: `1 'a_j' = 365.25 days` is
+  true and `|` keeps one item. fhirpath.js and Java answer the same. The text's
+  calendar table names only `'a'` and `'mo'` as the UCUM year and month, so
+  the agreement of both references decides (plan 029, FP-34). Against the
+  keywords `year` and `month` they stay apart, as `a` and `mo` do. So `=`
+  is not transitive here, as in fhirpath.js: `1 'a' = 1 'a_j'` and
+  `1 'a_j' = 365.25 days` are true while `1 'a' = 365.25 days` is empty. The
+  equality key gives all three the same key, which `=` then decides.
 
 The operations FHIRPath defines by `=` find a Quantity through a key: its unit
 and value in the UCUM canonical form, exactly, so they no longer compare every
