@@ -1,13 +1,16 @@
 # Resume point
 
-- **Active increment:** 028 (FP-31 + FP-32), closed 2026-12-02 and waiting
-  for the user's commit/PR. `=` and the order between quantities decide
-  exactly, and `EqualityIndex` keys a quantity by its exact UCUM canonical
-  form. Plan and evidence: `docs/plans/028-quantity-equality-key.md` (§8 has
-  three review rounds; R3-1 is a known loss by the user's decision, UC-1 =
-  gofhir/ucum#120; §9 is the closing). Next candidates: FP-34 (`a_j`/`mo_j`
-  against calendar days), FP-33 (logarithmic units), FP-29, FP-30, issues
-  #249, #248, #242, FP-6.
+- **Active increment:** 029 (FP-34), steps 1–3 done 2026-12-02, with no
+  engine change. All three engines agree that `a_j`, `a_g`, `a_t`, `mo_j`,
+  `mo_g` and `mo_s` equal their days. The increment pins them: truth cases,
+  91 battery expressions, CONFORMANCE, FP-34 closed. Plan:
+  `docs/plans/029-ucum-year-variants.md`. The user approved the
+  conclusion, commit, PR and merge 2026-12-02.
+- **Merged:** 028 (FP-31, FP-32, FP-21, exact quantity equality and the key)
+  merged 2026-12-02 as 38a17bf (PR #277). Plan and evidence:
+  `docs/plans/028-quantity-equality-key.md`. R3-1 is a known loss (UC-1,
+  gofhir/ucum#120). Other candidates: FP-33, FP-29, FP-30, issues #249, #248,
+  #242, FP-6.
 - **Merged:** 027 (FP-28, `in`, `contains`, `distinct()` and `|` decide as
   `=` does) merged 2026-11-30 as fa22f03 (PR #275). Plan and evidence:
   `docs/plans/027-quantity-membership.md` (code review converged in round 6).

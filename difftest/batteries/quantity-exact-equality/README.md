@@ -11,7 +11,7 @@ covers:
 - `distinct()`, `|`, `intersect()` and `exclude()` over the resource's eight
   quantities.
 
-174 expressions, each over R4 (4.0.1) and R5 (5.0.0). `difftest` has no R4B;
+265 expressions, each over R4 (4.0.1) and R5 (5.0.0). `difftest` has no R4B;
 `conformance/quantity_exact_test.go` runs the same rows over R4, R4B, R5 and
 with no model.
 
@@ -32,8 +32,11 @@ relative one.
 
 ## Classification
 
-Measured on the 028 tree (fhirpath.js 5.2.0, HL7 validator 6.10.2). R4 and R5
-answer alike on every row: 72 rows agree, and 194 differ in at least one
+Measured on the 029 tree (fhirpath.js 5.2.0, HL7 validator 6.10.2), 530 cases:
+224 agree, 124 Java alone differs, 128 fhirpath.js alone differs, 30 this
+engine alone differs, and 24 the three differ. The rows 029 added either agree
+or Java alone differs. R4 and R5 answer alike on every row. On the 028 tree
+(338 cases): 72 rows agree, and 194 differ in at least one
 engine.
 
 - **`=`, `!=`, `in` and `|` over the rounding pairs: this engine answers as
@@ -64,6 +67,12 @@ engine.
   pair. Java answers `true` and keeps one item. The text says "calendar
   durations and definite quantity durations above seconds are considered
   unequal".
+- **The other UCUM years and months convert: all three engines agree (plan
+  029, FP-34).** `a_j`, `a_g`, `a_t`, `mo_j`, `mo_g` and `mo_s` against
+  calendar days or hours are `=` true, and `|` keeps one item, in this engine,
+  fhirpath.js and Java. Against the keywords `year` and `month`, `=` is
+  empty in all three (`a_j` and `mo_j` measured); Java answers `<` and `~`
+  with an error.
 - **Affine units:** Java answers `37 'Cel' = 310.15 'K'` and `37 'Cel' =
   98.6 '[degF]'` empty, and false over the resource. This engine and
   fhirpath.js answer true, as before 028. This explains the `exclude()`,
