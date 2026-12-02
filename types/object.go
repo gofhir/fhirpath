@@ -985,6 +985,61 @@ func numberAt(data []byte, i int) bool {
 	return jsonNumber(data[i:end])
 }
 
+// membersOfQuantity es lo que quantityMembers halla de los miembros propios que
+// leen los lectores de cantidad y de Money.
+type membersOfQuantity struct {
+	// repeated: alguno de value, unit, code, system o currency aparece más de una
+	// vez, con cualquier valor
+	repeated bool
+	// list: value, unit, code o system es una lista
+	list bool
+	// numberInList: "value" es una lista con un número entre sus elementos
+	numberInList bool
+}
+
+// quantityMembers lee los miembros propios de un objeto y dice cuáles de
+// value, unit, code, system y currency repite o escribe como lista. Los
+// nombres con escape cuentan como el nombre que escriben. ok es falso si el
+// objeto no se lee.
+func (o *ObjectValue) quantityMembers() (m membersOfQuantity, ok bool) {
+	var seen [5]bool
+	err := jsonparser.ObjectEach(o.data, func(key, value []byte, dataType jsonparser.ValueType, _ int) error {
+		var name int
+		switch string(key) {
+		case "value":
+			name = 0
+		case "unit":
+			name = 1
+		case "code":
+			name = 2
+		case "system":
+			name = 3
+		case "currency":
+			name = 4
+		default:
+			return nil
+		}
+		if seen[name] {
+			m.repeated = true
+		}
+		seen[name] = true
+		if dataType != jsonparser.Array || name == 4 {
+			return nil
+		}
+		m.list = true
+		if name == 0 {
+			//nolint:errcheck // ArrayEach solo falla en una lista mal formada, y el objeto ya la leyó
+			jsonparser.ArrayEach(value, func(_ []byte, itemType jsonparser.ValueType, _ int, _ error) {
+				if itemType == jsonparser.Number {
+					m.numberInList = true
+				}
+			})
+		}
+		return nil
+	})
+	return m, err == nil
+}
+
 // mayHaveValueKey es la primera etapa de mayBeQuantityOrMoney, solo por bytes.
 func (o *ObjectValue) mayHaveValueKey() bool {
 	data := o.data

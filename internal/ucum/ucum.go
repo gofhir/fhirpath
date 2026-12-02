@@ -96,6 +96,143 @@ func Convert(value decimal.Decimal, from, to string) (decimal.Decimal, error) {
 	return fromRat(converted)
 }
 
+// ConvertRat expresa un valor exacto en otra unidad, sin redondear: el racional
+// que calcula la conversión, donde Convert lo escribe como decimal. Una escala
+// logarítmica no tiene forma racional, y NotRational reconoce su error.
+func ConvertRat(value *big.Rat, from, to string) (*big.Rat, error) {
+	if from == to {
+		return value, nil
+	}
+	svc, err := exact()
+	if err != nil {
+		return nil, err
+	}
+	return svc.ConvertRat(value, from, to)
+}
+
+// CanonicalRat da un valor en la unidad canónica de su dimensión, exacto, y el
+// código de esa unidad: 37 'Cel' es 310.15 'K'. Dos valores iguales en
+// cualquier unidad de una dimensión tienen el mismo racional y la misma unidad
+// canónicos. Devuelve un error para una unidad que la biblioteca rechaza, y uno
+// que NotRational reconoce.
+func CanonicalRat(value *big.Rat, code string) (*big.Rat, string, error) {
+	svc, err := exact()
+	if err != nil {
+		return nil, "", err
+	}
+	pair, err := svc.CanonicalRat(value, code)
+	if err != nil {
+		return nil, "", err
+	}
+	return pair.Value, pair.Code, nil
+}
+
+// canonicalLine es cómo una unidad lleva un valor a su unidad canónica: el
+// valor por scale más offset, que es cero en una escala de razón y no lo es en
+// una con desplazamiento, como Cel. err es el error de la unidad, si lo tiene.
+type canonicalLine struct {
+	scale, offset *big.Rat
+	unit          string
+	err           error
+}
+
+// canonicals guarda la recta de cada unidad ya leída. La unidad viene de la
+// entrada y leerla puede costar (un exponente de [pi] se calcula exacto), así
+// que se lee una vez; el mapa tiene un tope y, lleno, descarta una entrada al
+// azar, de modo que unidades hostiles no lo ocupan para siempre.
+var (
+	canonicalsMu sync.Mutex
+	canonicals   = map[string]canonicalLine{}
+)
+
+// maxCanonicals acota cuántas unidades guarda canonicals.
+const maxCanonicals = 4096
+
+// Canonical es CanonicalRat con la recta de la unidad guardada: la biblioteca
+// lee cada unidad una vez, y cada valor cuesta una multiplicación y una suma.
+// Una unidad cuya conversión no es una recta (un logaritmo) devuelve el error
+// que NotRational reconoce, y una de recta enorme, ErrLineTooLarge.
+func Canonical(value *big.Rat, code string) (*big.Rat, string, error) {
+	canonicalsMu.Lock()
+	line, found := canonicals[code]
+	canonicalsMu.Unlock()
+	if !found {
+		line = readCanonicalLine(code)
+		canonicalsMu.Lock()
+		if len(canonicals) >= maxCanonicals {
+			for evicted := range canonicals {
+				delete(canonicals, evicted)
+				break
+			}
+		}
+		canonicals[code] = line
+		canonicalsMu.Unlock()
+	}
+	if line.err != nil {
+		return nil, "", line.err
+	}
+	canonical := new(big.Rat).Mul(value, line.scale)
+	if line.offset.Sign() != 0 {
+		canonical.Add(canonical, line.offset)
+	}
+	return canonical, line.unit, nil
+}
+
+// MaxCanonicalLineBits acota la recta que Canonical aplica: [pi]99 repetido
+// nueve veces es un racional de cientos de miles de bits, y multiplicar cada
+// valor por él cuesta milisegundos (code review 028, ronda 2). Las unidades de
+// los recursos quedan muy por debajo.
+const MaxCanonicalLineBits = 1 << 12
+
+// ErrLineTooLarge es el error de Canonical para una unidad cuya recta supera
+// MaxCanonicalLineBits.
+var ErrLineTooLarge = errors.New("ucum: the unit's canonical scale is too large")
+
+// ratBits es el largo en bits de un racional, numerador más divisor.
+func ratBits(r *big.Rat) int {
+	return r.Num().BitLen() + r.Denom().BitLen()
+}
+
+// errNotALine reporta una unidad cuya forma canónica no es una recta del valor.
+var errNotALine = fmt.Errorf("%w: the canonical form is not a line", ucumlib.ErrNotRational)
+
+// readCanonicalLine lee la recta de una unidad de tres puntos: 0 da el
+// desplazamiento, 1 menos 0 la escala, y 2 comprueba que sea una recta.
+func readCanonicalLine(code string) canonicalLine {
+	// 1 primero: con el tamaño de su forma canónica basta para descartar una
+	// recta enorme sin pagar los otros dos puntos
+	one, unit, err := CanonicalRat(big.NewRat(1, 1), code)
+	if err != nil {
+		return canonicalLine{err: err}
+	}
+	if ratBits(one) > MaxCanonicalLineBits {
+		return canonicalLine{err: ErrLineTooLarge}
+	}
+	zero, _, err := CanonicalRat(new(big.Rat), code)
+	if err != nil {
+		return canonicalLine{err: err}
+	}
+	two, _, err := CanonicalRat(big.NewRat(2, 1), code)
+	if err != nil {
+		return canonicalLine{err: err}
+	}
+	scale := new(big.Rat).Sub(one, zero)
+	if want := new(big.Rat).Add(new(big.Rat).Add(scale, scale), zero); want.Cmp(two) != 0 {
+		return canonicalLine{err: errNotALine}
+	}
+	if ratBits(scale)+ratBits(zero) > MaxCanonicalLineBits {
+		return canonicalLine{err: ErrLineTooLarge}
+	}
+	return canonicalLine{scale: scale, offset: zero, unit: unit}
+}
+
+// NotRational reconoce el error que ConvertRat y CanonicalRat devuelven para una
+// unidad cuya escala no tiene forma racional: un logaritmo. Un ángulo es
+// racional para la biblioteca, por su pi de 64 cifras.
+func NotRational(err error) bool {
+	return errors.Is(err, ucumlib.ErrNotRational)
+}
+
 // factors holds what Factor has found, by unit pair: a factor, or that the
 // pair has none. factorCount counts the pairs, so that units read from hostile
 // input cannot grow it without bound.

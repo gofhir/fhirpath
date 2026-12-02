@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"hash/maphash"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/buger/jsonparser"
 	"github.com/shopspring/decimal"
+
+	"github.com/gofhir/fhirpath/internal/ucum"
 )
 
 // indexFrom es el tamaño desde el que un índice reemplaza al recorrido de la
@@ -373,10 +376,10 @@ type keyWriter struct {
 // write escribe en buf la clave de v, y dice si v tiene una.
 //
 // Tienen clave los valores que solo son iguales a otros de su tipo, o de la
-// pareja Integer y Decimal, que lo son por valor. No la tienen la cantidad, ni
-// el objeto que se lee como una, ni las fechas y horas: son iguales entre tipos
-// y entre unidades (5 '1' = 5, 1 'g' = 1000 'mg', @2020-01-01 = un DateTime, un
-// desfase y otro), y una clave tendría que seguir esos cambios de unidad.
+// pareja Integer y Decimal, que lo son por valor, y la cantidad, sea System o un
+// objeto que se lee como una, por su forma canónica: ver quantity. No la tienen
+// las fechas y horas: son iguales entre tipos y entre desfases
+// (@2020-01-01 = un DateTime), y una clave tendría que seguir esos cambios.
 func (w *keyWriter) write(v Value) bool {
 	w.buf, w.used = w.buf[:0], 0
 	switch v := v.(type) {
@@ -397,38 +400,181 @@ func (w *keyWriter) write(v Value) bool {
 		w.decimal(v.value)
 		return true
 	case *ObjectValue:
-		// Un objeto que se lee como cantidad es igual a un número o a una
-		// cantidad: ver ObjectValue.Equal
-		// Una cantidad o un Money tiene un "value" numérico entre sus claves
-		number, hasCurrency := v.ownKeys()
-		if number {
-			// Un Money tiene la clave de su moneda y su monto canónico, no la
-			// de su JSON: dos Money son iguales por monto y moneda, con otro
-			// id, otra escritura del monto o una clave escapada
-			if w.money(v) {
-				return true
-			}
-			// Ni la cantidad ni la que está más allá de la cota, que es igual
-			// por valor y unidad aunque = no responda
-			if _, isQuantity := v.ToQuantity(); isQuantity {
-				return false
-			}
-			if _, overflows := v.OverflowingQuantity(); overflows {
-				return false
-			}
-		}
-		// Un "currency" que no se leyó como Money (un monto que es lista o
-		// nulo, una moneda que no es cadena) puede ser igual a un Money por
-		// su JSON, que lee distinto que el monto: se compara con todos. Un Money
-		// tiene un "value" numérico, y un objeto igual a uno por su JSON también
-		// tiene la clave: sin la primera etapa no se busca
-		if hasCurrency {
-			return false
-		}
-		w.buf = append(w.buf, 'o')
-		return w.object(v.data)
+		return w.objectValue(v)
+	case Quantity:
+		return w.quantity(v)
 	}
 	return false
+}
+
+// objectValue escribe la clave de un objeto. Una cantidad o un Money tiene un
+// "value" numérico entre sus claves; un objeto que se lee como cantidad es
+// igual a un número o a una cantidad: ver ObjectValue.Equal.
+func (w *keyWriter) objectValue(v *ObjectValue) bool {
+	number, hasCurrency := v.ownKeys()
+	if !number && !v.mayHaveValueKey() {
+		// Sin "value" propio no es cantidad ni Money, y solo su JSON lo iguala
+		return w.jsonObject(v, hasCurrency)
+	}
+
+	// Un objeto que repite un miembro que leen los lectores de cantidad y de
+	// Money no tiene clave: el JSON conserva la última aparición no nula y los
+	// lectores la primera, de modo que dos objetos iguales por JSON pueden leerse
+	// distinto (plan 028, B1). Tampoco la tiene uno cuyo "value" es una lista con
+	// un número, que el JSON lee como el número (A1)
+	members, ok := v.quantityMembers()
+	if !ok || members.repeated || members.numberInList {
+		return false
+	}
+	if !number {
+		return w.jsonObject(v, hasCurrency)
+	}
+
+	// Un Money tiene la clave de su moneda y su monto canónico, no la de su
+	// JSON: dos Money son iguales por monto y moneda, con otro id, otra escritura
+	// del monto o una clave escapada
+	if w.money(v) {
+		return true
+	}
+	// Un "currency" que no se leyó como Money (una moneda que es lista o no es
+	// cadena) puede ser igual a un Money por su JSON, que lee distinto que el
+	// monto: se compara con todos
+	if hasCurrency {
+		return false
+	}
+	// Una cantidad escrita con escalares tiene la clave de lo que lee =: dos
+	// objetos iguales por JSON tienen los mismos miembros y se leen igual. Con
+	// una lista en value, unit, code o system el JSON la lee como su elemento y
+	// = no: se compara con todos
+	if q, isQuantity, err := v.AsQuantity(); isQuantity && err == nil {
+		return !members.list && w.quantity(q)
+	}
+	// Ni la que está más allá de la cota, que es igual por valor y unidad aunque
+	// = no responda, ni un número propio que no se lee como cantidad (por su
+	// tipo) ni como Money, que su JSON iguala a una cantidad con lista
+	return false
+}
+
+// jsonObject escribe la clave del JSON de un objeto que no es cantidad ni Money.
+// Un "currency" que no se leyó como Money puede ser igual a un Money por su
+// JSON, que lee distinto que el monto: se compara con todos. Un Money tiene un
+// "value" numérico, y un objeto igual a uno por su JSON también tiene la clave:
+// sin la primera etapa no se busca.
+func (w *keyWriter) jsonObject(v *ObjectValue, hasCurrency bool) bool {
+	if hasCurrency {
+		return false
+	}
+	w.buf = append(w.buf, 'o')
+	return w.object(v.data)
+}
+
+// quantity escribe la clave de una cantidad: 'q', su unidad canónica y su valor
+// canónico exacto, de ucum.Canonical. Dos cantidades iguales por = tienen el mismo
+// valor en la unidad canónica de su dimensión, y la misma unidad.
+//
+// No la tienen la que no tiene unidad (toma la del otro lado), la de un año o un
+// mes de calendario (1 year = 12 months y 1 year = 365 days, y 12 months no es
+// igual a 365 days: ninguna clave sirve), una unidad que la biblioteca no lee o
+// que no es racional, una fuera del presupuesto (unitWithinKeyBudget) o de recta
+// enorme (ucum.ErrLineTooLarge), ni un valor más allá de la cota. Leer la recta
+// lo paga la biblioteca una vez por unidad, y dentro del presupuesto puede costar
+// medio segundo ('99. dieciséis veces): pérdida conocida, UC-1 en
+// docs/upstream-findings.md. Las unidades de calendario
+// de una semana hacia abajo son su código UCUM, como las convierte =.
+//
+// Una cantidad sin dimensión con valor terminante es igual a un número (500 '%'
+// = 5) y tiene la clave de ese número; la que no termina (1/3) no es igual a
+// ninguno, y tiene la suya.
+func (w *keyWriter) quantity(q Quantity) bool {
+	if q.unit == "" || !InDecimalRange(q.value) {
+		return false
+	}
+	if _, calendar := yearsAndMonths[q.unit]; calendar {
+		return false
+	}
+	code := convertibleUnit(q.unit)
+	if !unitWithinKeyBudget(code) {
+		return false
+	}
+	value, unit, err := ucum.Canonical(q.value.Rat(), code)
+	// Una recta enorme (ucum.ErrLineTooLarge) da una clave que pesa más de lo
+	// que ahorra, y se compara con todos. Con la recta acotada, un valor dentro
+	// de la cota da un racional de a lo sumo unos 14.000 bits
+	if err != nil {
+		return false
+	}
+	// Un número dentro de la cota tiene a lo sumo DecimalDigits lugares, así que
+	// su divisor reducido divide a 10^DecimalDigits: un divisor más largo no es
+	// el de ningún número que = iguale, y no se descompone (cuesta el cuadrado
+	// de su largo, y la unidad viene de la entrada)
+	if unit == "1" && value.Denom().BitLen() <= decimalDenominatorBits {
+		if terminating, ok := terminatingDecimal(value); ok {
+			w.decimal(terminating)
+			return true
+		}
+	}
+	w.buf = append(append(append(w.buf, 'q'), unit...), ':')
+	w.buf = append(value.Num().Append(w.buf, 10), '/')
+	w.buf = value.Denom().Append(w.buf, 10)
+	return true
+}
+
+// maxKeyedUnitBytes acota el largo de una unidad que tiene clave.
+const maxKeyedUnitBytes = 64
+
+// unitWithinKeyBudget dice si leer la forma canónica de una unidad cuesta poco.
+// La unidad viene de la entrada, y la biblioteca calcula exacto cada exponente:
+// [pi]999 es un racional de 426.000 bits, y tres seguidos cuestan minutos
+// (code review 028, ronda 2). Una unidad de más de maxKeyedUnitBytes, o con un
+// número de tres cifras o más, no tiene clave y se compara con todos, como
+// antes de 028; las unidades de los recursos (mg/dL, 10*3/uL, mL/min/{1.73_m2})
+// caben de sobra.
+func unitWithinKeyBudget(unit string) bool {
+	if len(unit) > maxKeyedUnitBytes {
+		return false
+	}
+	digits := 0
+	for i := range len(unit) {
+		if unit[i] < '0' || unit[i] > '9' {
+			digits = 0
+			continue
+		}
+		digits++
+		if digits > 2 {
+			return false
+		}
+	}
+	return true
+}
+
+// decimalDenominatorBits es el largo en bits de 10^DecimalDigits, el mayor
+// divisor de un número dentro de la cota.
+var decimalDenominatorBits = new(big.Int).Exp(big.NewInt(10), big.NewInt(DecimalDigits), nil).BitLen()
+
+// terminatingDecimal es r como decimal, si lo tiene: si el divisor de la
+// fracción reducida solo tiene los primos 2 y 5.
+func terminatingDecimal(r *big.Rat) (decimal.Decimal, bool) {
+	den := new(big.Int).Set(r.Denom())
+	twos := int(den.TrailingZeroBits())
+	den.Rsh(den, uint(twos))
+	fives := 0
+	five, rest, remainder := big.NewInt(5), new(big.Int), new(big.Int)
+	for {
+		rest.QuoRem(den, five, remainder)
+		if remainder.Sign() != 0 {
+			break
+		}
+		den.Set(rest)
+		fives++
+	}
+	if den.Cmp(big.NewInt(1)) != 0 {
+		return decimal.Decimal{}, false
+	}
+	// num/(2^twos 5^fives) = num 2^(places-twos) 5^(places-fives) / 10^places
+	places := max(twos, fives)
+	scaled := new(big.Int).Lsh(r.Num(), uint(places-twos))
+	scaled.Mul(scaled, new(big.Int).Exp(five, big.NewInt(int64(places-fives)), nil))
+	return decimal.NewFromBigInt(scaled, int32(-places)), true //nolint:gosec // places is at most the bits of a denominator the library produced
 }
 
 // integer escribe un entero como el decimal que es: la clave del 10 es la del

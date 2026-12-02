@@ -1,0 +1,348 @@
+obs.json	0.0416666666666666666666666666666667 'd' = 1 'h'	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' != 1 'h'	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' < 1 'h'	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' <= 1 'h'	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' > 1 'h'	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' >= 1 'h'	4.0.1
+obs.json	(0.0416666666666666666666666666666667 'd' | 1 'h').count()	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' in (1 'h')	4.0.1
+obs.json	1 'h' = 0.0416666666666666666666666666666667 'd'	4.0.1
+obs.json	1 'h' != 0.0416666666666666666666666666666667 'd'	4.0.1
+obs.json	1 'h' < 0.0416666666666666666666666666666667 'd'	4.0.1
+obs.json	1 'h' <= 0.0416666666666666666666666666666667 'd'	4.0.1
+obs.json	1 'h' > 0.0416666666666666666666666666666667 'd'	4.0.1
+obs.json	1 'h' >= 0.0416666666666666666666666666666667 'd'	4.0.1
+obs.json	(1 'h' | 0.0416666666666666666666666666666667 'd').count()	4.0.1
+obs.json	1 'h' in (0.0416666666666666666666666666666667 'd')	4.0.1
+obs.json	0.0166666666666667 hours = 1 minute	4.0.1
+obs.json	0.0166666666666667 hours != 1 minute	4.0.1
+obs.json	0.0166666666666667 hours < 1 minute	4.0.1
+obs.json	0.0166666666666667 hours <= 1 minute	4.0.1
+obs.json	0.0166666666666667 hours > 1 minute	4.0.1
+obs.json	0.0166666666666667 hours >= 1 minute	4.0.1
+obs.json	(0.0166666666666667 hours | 1 minute).count()	4.0.1
+obs.json	0.0166666666666667 hours in (1 minute)	4.0.1
+obs.json	1 minute = 0.0166666666666667 hours	4.0.1
+obs.json	1 minute != 0.0166666666666667 hours	4.0.1
+obs.json	1 minute < 0.0166666666666667 hours	4.0.1
+obs.json	1 minute <= 0.0166666666666667 hours	4.0.1
+obs.json	1 minute > 0.0166666666666667 hours	4.0.1
+obs.json	1 minute >= 0.0166666666666667 hours	4.0.1
+obs.json	(1 minute | 0.0166666666666667 hours).count()	4.0.1
+obs.json	1 minute in (0.0166666666666667 hours)	4.0.1
+obs.json	0.0166666666666667 'h' = 1 'min'	4.0.1
+obs.json	0.0166666666666667 'h' != 1 'min'	4.0.1
+obs.json	0.0166666666666667 'h' < 1 'min'	4.0.1
+obs.json	0.0166666666666667 'h' <= 1 'min'	4.0.1
+obs.json	0.0166666666666667 'h' > 1 'min'	4.0.1
+obs.json	0.0166666666666667 'h' >= 1 'min'	4.0.1
+obs.json	(0.0166666666666667 'h' | 1 'min').count()	4.0.1
+obs.json	0.0166666666666667 'h' in (1 'min')	4.0.1
+obs.json	1 'min' = 0.0166666666666667 'h'	4.0.1
+obs.json	1 'min' != 0.0166666666666667 'h'	4.0.1
+obs.json	1 'min' < 0.0166666666666667 'h'	4.0.1
+obs.json	1 'min' <= 0.0166666666666667 'h'	4.0.1
+obs.json	1 'min' > 0.0166666666666667 'h'	4.0.1
+obs.json	1 'min' >= 0.0166666666666667 'h'	4.0.1
+obs.json	(1 'min' | 0.0166666666666667 'h').count()	4.0.1
+obs.json	1 'min' in (0.0166666666666667 'h')	4.0.1
+obs.json	1 '%' = 0.0100000000000000000000000000000000001	4.0.1
+obs.json	1 '%' != 0.0100000000000000000000000000000000001	4.0.1
+obs.json	1 '%' < 0.0100000000000000000000000000000000001	4.0.1
+obs.json	1 '%' <= 0.0100000000000000000000000000000000001	4.0.1
+obs.json	1 '%' > 0.0100000000000000000000000000000000001	4.0.1
+obs.json	1 '%' >= 0.0100000000000000000000000000000000001	4.0.1
+obs.json	(1 '%' | 0.0100000000000000000000000000000000001).count()	4.0.1
+obs.json	1 '%' in (0.0100000000000000000000000000000000001)	4.0.1
+obs.json	0.0100000000000000000000000000000000001 = 1 '%'	4.0.1
+obs.json	0.0100000000000000000000000000000000001 != 1 '%'	4.0.1
+obs.json	0.0100000000000000000000000000000000001 < 1 '%'	4.0.1
+obs.json	0.0100000000000000000000000000000000001 <= 1 '%'	4.0.1
+obs.json	0.0100000000000000000000000000000000001 > 1 '%'	4.0.1
+obs.json	0.0100000000000000000000000000000000001 >= 1 '%'	4.0.1
+obs.json	(0.0100000000000000000000000000000000001 | 1 '%').count()	4.0.1
+obs.json	0.0100000000000000000000000000000000001 in (1 '%')	4.0.1
+obs.json	0.0833333333333333 year = 1 month	4.0.1
+obs.json	0.0833333333333333 year != 1 month	4.0.1
+obs.json	0.0833333333333333 year < 1 month	4.0.1
+obs.json	0.0833333333333333 year <= 1 month	4.0.1
+obs.json	0.0833333333333333 year > 1 month	4.0.1
+obs.json	0.0833333333333333 year >= 1 month	4.0.1
+obs.json	(0.0833333333333333 year | 1 month).count()	4.0.1
+obs.json	0.0833333333333333 year in (1 month)	4.0.1
+obs.json	1 month = 0.0833333333333333 year	4.0.1
+obs.json	1 month != 0.0833333333333333 year	4.0.1
+obs.json	1 month < 0.0833333333333333 year	4.0.1
+obs.json	1 month <= 0.0833333333333333 year	4.0.1
+obs.json	1 month > 0.0833333333333333 year	4.0.1
+obs.json	1 month >= 0.0833333333333333 year	4.0.1
+obs.json	(1 month | 0.0833333333333333 year).count()	4.0.1
+obs.json	1 month in (0.0833333333333333 year)	4.0.1
+obs.json	1 'h' = 0.0416666667 'd'	4.0.1
+obs.json	1 'h' != 0.0416666667 'd'	4.0.1
+obs.json	1 'h' < 0.0416666667 'd'	4.0.1
+obs.json	1 'h' <= 0.0416666667 'd'	4.0.1
+obs.json	1 'h' > 0.0416666667 'd'	4.0.1
+obs.json	1 'h' >= 0.0416666667 'd'	4.0.1
+obs.json	(1 'h' | 0.0416666667 'd').count()	4.0.1
+obs.json	1 'h' in (0.0416666667 'd')	4.0.1
+obs.json	0.0416666667 'd' = 1 'h'	4.0.1
+obs.json	0.0416666667 'd' != 1 'h'	4.0.1
+obs.json	0.0416666667 'd' < 1 'h'	4.0.1
+obs.json	0.0416666667 'd' <= 1 'h'	4.0.1
+obs.json	0.0416666667 'd' > 1 'h'	4.0.1
+obs.json	0.0416666667 'd' >= 1 'h'	4.0.1
+obs.json	(0.0416666667 'd' | 1 'h').count()	4.0.1
+obs.json	0.0416666667 'd' in (1 'h')	4.0.1
+obs.json	1 'cm' = 10.0 'mm'	4.0.1
+obs.json	1 'cm' = 1 'm'	4.0.1
+obs.json	1 week = 1 'wk'	4.0.1
+obs.json	1 second = 1 's'	4.0.1
+obs.json	1 year = 1 'a'	4.0.1
+obs.json	1 'g' = 1000 'mg'	4.0.1
+obs.json	37 'Cel' = 310.15 'K'	4.0.1
+obs.json	310.15 'K' = 37 'Cel'	4.0.1
+obs.json	98.6 '[degF]' = 37 'Cel'	4.0.1
+obs.json	37 'Cel' = 98.6 '[degF]'	4.0.1
+obs.json	37 'Cel' < 310.16 'K'	4.0.1
+obs.json	1 'mg{total}' = 1000 'ug'	4.0.1
+obs.json	1000 'ug' = 1 'mg{total}'	4.0.1
+obs.json	500 '%' = 5	4.0.1
+obs.json	5 = 500 '%'	4.0.1
+obs.json	1 '{tbl}' = 1	4.0.1
+obs.json	1 '10*3' = 1000	4.0.1
+obs.json	(500 '%' | 5).count()	4.0.1
+obs.json	-0.0 'mg' = 0 'g'	4.0.1
+obs.json	0 'g' = -0.0 'mg'	4.0.1
+obs.json	1 '[pH]' = 0.1 'mol/L'	4.0.1
+obs.json	0.1 'mol/L' = 1 '[pH]'	4.0.1
+obs.json	1 '[pH]' < 0.05 'mol/L'	4.0.1
+obs.json	0.05 'mol/L' < 1 '[pH]'	4.0.1
+obs.json	1 '[pH]' < 2 '[pH]'	4.0.1
+obs.json	(1 '[pH]' | 0.1 'mol/L').count()	4.0.1
+obs.json	1 year = 12 months	4.0.1
+obs.json	1 year = 365 days	4.0.1
+obs.json	365 days = 365 'd'	4.0.1
+obs.json	1 year = 365 'd'	4.0.1
+obs.json	12 months = 360 days	4.0.1
+obs.json	1 year = 360 days	4.0.1
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].high = Observation.referenceRange[0].low	4.0.1
+obs.json	Observation.referenceRange[0].low < Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].low <= Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].high <= Observation.referenceRange[0].low	4.0.1
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].high).count()	4.0.1
+obs.json	(Observation.referenceRange[0].high | Observation.referenceRange[0].low).count()	4.0.1
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[0].high	4.0.1
+obs.json	Observation.referenceRange[0].high contains Observation.referenceRange[0].low	4.0.1
+obs.json	Observation.referenceRange[1].low = Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[1].high = Observation.referenceRange[1].low	4.0.1
+obs.json	Observation.referenceRange[1].low < Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[1].low <= Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[1].high <= Observation.referenceRange[1].low	4.0.1
+obs.json	(Observation.referenceRange[1].low | Observation.referenceRange[1].high).count()	4.0.1
+obs.json	(Observation.referenceRange[1].high | Observation.referenceRange[1].low).count()	4.0.1
+obs.json	Observation.referenceRange[1].low in Observation.referenceRange[1].high	4.0.1
+obs.json	Observation.referenceRange[1].high contains Observation.referenceRange[1].low	4.0.1
+obs.json	Observation.referenceRange[2].low = Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].high = Observation.referenceRange[2].low	4.0.1
+obs.json	Observation.referenceRange[2].low < Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].low <= Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].high <= Observation.referenceRange[2].low	4.0.1
+obs.json	(Observation.referenceRange[2].low | Observation.referenceRange[2].high).count()	4.0.1
+obs.json	(Observation.referenceRange[2].high | Observation.referenceRange[2].low).count()	4.0.1
+obs.json	Observation.referenceRange[2].low in Observation.referenceRange[2].high	4.0.1
+obs.json	Observation.referenceRange[2].high contains Observation.referenceRange[2].low	4.0.1
+obs.json	Observation.referenceRange[3].low = Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].high = Observation.referenceRange[3].low	4.0.1
+obs.json	Observation.referenceRange[3].low < Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].low <= Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].high <= Observation.referenceRange[3].low	4.0.1
+obs.json	(Observation.referenceRange[3].low | Observation.referenceRange[3].high).count()	4.0.1
+obs.json	(Observation.referenceRange[3].high | Observation.referenceRange[3].low).count()	4.0.1
+obs.json	Observation.referenceRange[3].low in Observation.referenceRange[3].high	4.0.1
+obs.json	Observation.referenceRange[3].high contains Observation.referenceRange[3].low	4.0.1
+obs.json	Observation.referenceRange.low.distinct().count()	4.0.1
+obs.json	Observation.referenceRange.high.distinct().count()	4.0.1
+obs.json	(Observation.referenceRange.low | Observation.referenceRange.high).count()	4.0.1
+obs.json	Observation.referenceRange.low.intersect(Observation.referenceRange.high).count()	4.0.1
+obs.json	Observation.referenceRange.high.exclude(Observation.referenceRange.low).count()	4.0.1
+obs.json	0.0416666666666666666666666666666667 'd' = 1 'h'	5.0.0
+obs.json	0.0416666666666666666666666666666667 'd' != 1 'h'	5.0.0
+obs.json	0.0416666666666666666666666666666667 'd' < 1 'h'	5.0.0
+obs.json	0.0416666666666666666666666666666667 'd' <= 1 'h'	5.0.0
+obs.json	0.0416666666666666666666666666666667 'd' > 1 'h'	5.0.0
+obs.json	0.0416666666666666666666666666666667 'd' >= 1 'h'	5.0.0
+obs.json	(0.0416666666666666666666666666666667 'd' | 1 'h').count()	5.0.0
+obs.json	0.0416666666666666666666666666666667 'd' in (1 'h')	5.0.0
+obs.json	1 'h' = 0.0416666666666666666666666666666667 'd'	5.0.0
+obs.json	1 'h' != 0.0416666666666666666666666666666667 'd'	5.0.0
+obs.json	1 'h' < 0.0416666666666666666666666666666667 'd'	5.0.0
+obs.json	1 'h' <= 0.0416666666666666666666666666666667 'd'	5.0.0
+obs.json	1 'h' > 0.0416666666666666666666666666666667 'd'	5.0.0
+obs.json	1 'h' >= 0.0416666666666666666666666666666667 'd'	5.0.0
+obs.json	(1 'h' | 0.0416666666666666666666666666666667 'd').count()	5.0.0
+obs.json	1 'h' in (0.0416666666666666666666666666666667 'd')	5.0.0
+obs.json	0.0166666666666667 hours = 1 minute	5.0.0
+obs.json	0.0166666666666667 hours != 1 minute	5.0.0
+obs.json	0.0166666666666667 hours < 1 minute	5.0.0
+obs.json	0.0166666666666667 hours <= 1 minute	5.0.0
+obs.json	0.0166666666666667 hours > 1 minute	5.0.0
+obs.json	0.0166666666666667 hours >= 1 minute	5.0.0
+obs.json	(0.0166666666666667 hours | 1 minute).count()	5.0.0
+obs.json	0.0166666666666667 hours in (1 minute)	5.0.0
+obs.json	1 minute = 0.0166666666666667 hours	5.0.0
+obs.json	1 minute != 0.0166666666666667 hours	5.0.0
+obs.json	1 minute < 0.0166666666666667 hours	5.0.0
+obs.json	1 minute <= 0.0166666666666667 hours	5.0.0
+obs.json	1 minute > 0.0166666666666667 hours	5.0.0
+obs.json	1 minute >= 0.0166666666666667 hours	5.0.0
+obs.json	(1 minute | 0.0166666666666667 hours).count()	5.0.0
+obs.json	1 minute in (0.0166666666666667 hours)	5.0.0
+obs.json	0.0166666666666667 'h' = 1 'min'	5.0.0
+obs.json	0.0166666666666667 'h' != 1 'min'	5.0.0
+obs.json	0.0166666666666667 'h' < 1 'min'	5.0.0
+obs.json	0.0166666666666667 'h' <= 1 'min'	5.0.0
+obs.json	0.0166666666666667 'h' > 1 'min'	5.0.0
+obs.json	0.0166666666666667 'h' >= 1 'min'	5.0.0
+obs.json	(0.0166666666666667 'h' | 1 'min').count()	5.0.0
+obs.json	0.0166666666666667 'h' in (1 'min')	5.0.0
+obs.json	1 'min' = 0.0166666666666667 'h'	5.0.0
+obs.json	1 'min' != 0.0166666666666667 'h'	5.0.0
+obs.json	1 'min' < 0.0166666666666667 'h'	5.0.0
+obs.json	1 'min' <= 0.0166666666666667 'h'	5.0.0
+obs.json	1 'min' > 0.0166666666666667 'h'	5.0.0
+obs.json	1 'min' >= 0.0166666666666667 'h'	5.0.0
+obs.json	(1 'min' | 0.0166666666666667 'h').count()	5.0.0
+obs.json	1 'min' in (0.0166666666666667 'h')	5.0.0
+obs.json	1 '%' = 0.0100000000000000000000000000000000001	5.0.0
+obs.json	1 '%' != 0.0100000000000000000000000000000000001	5.0.0
+obs.json	1 '%' < 0.0100000000000000000000000000000000001	5.0.0
+obs.json	1 '%' <= 0.0100000000000000000000000000000000001	5.0.0
+obs.json	1 '%' > 0.0100000000000000000000000000000000001	5.0.0
+obs.json	1 '%' >= 0.0100000000000000000000000000000000001	5.0.0
+obs.json	(1 '%' | 0.0100000000000000000000000000000000001).count()	5.0.0
+obs.json	1 '%' in (0.0100000000000000000000000000000000001)	5.0.0
+obs.json	0.0100000000000000000000000000000000001 = 1 '%'	5.0.0
+obs.json	0.0100000000000000000000000000000000001 != 1 '%'	5.0.0
+obs.json	0.0100000000000000000000000000000000001 < 1 '%'	5.0.0
+obs.json	0.0100000000000000000000000000000000001 <= 1 '%'	5.0.0
+obs.json	0.0100000000000000000000000000000000001 > 1 '%'	5.0.0
+obs.json	0.0100000000000000000000000000000000001 >= 1 '%'	5.0.0
+obs.json	(0.0100000000000000000000000000000000001 | 1 '%').count()	5.0.0
+obs.json	0.0100000000000000000000000000000000001 in (1 '%')	5.0.0
+obs.json	0.0833333333333333 year = 1 month	5.0.0
+obs.json	0.0833333333333333 year != 1 month	5.0.0
+obs.json	0.0833333333333333 year < 1 month	5.0.0
+obs.json	0.0833333333333333 year <= 1 month	5.0.0
+obs.json	0.0833333333333333 year > 1 month	5.0.0
+obs.json	0.0833333333333333 year >= 1 month	5.0.0
+obs.json	(0.0833333333333333 year | 1 month).count()	5.0.0
+obs.json	0.0833333333333333 year in (1 month)	5.0.0
+obs.json	1 month = 0.0833333333333333 year	5.0.0
+obs.json	1 month != 0.0833333333333333 year	5.0.0
+obs.json	1 month < 0.0833333333333333 year	5.0.0
+obs.json	1 month <= 0.0833333333333333 year	5.0.0
+obs.json	1 month > 0.0833333333333333 year	5.0.0
+obs.json	1 month >= 0.0833333333333333 year	5.0.0
+obs.json	(1 month | 0.0833333333333333 year).count()	5.0.0
+obs.json	1 month in (0.0833333333333333 year)	5.0.0
+obs.json	1 'h' = 0.0416666667 'd'	5.0.0
+obs.json	1 'h' != 0.0416666667 'd'	5.0.0
+obs.json	1 'h' < 0.0416666667 'd'	5.0.0
+obs.json	1 'h' <= 0.0416666667 'd'	5.0.0
+obs.json	1 'h' > 0.0416666667 'd'	5.0.0
+obs.json	1 'h' >= 0.0416666667 'd'	5.0.0
+obs.json	(1 'h' | 0.0416666667 'd').count()	5.0.0
+obs.json	1 'h' in (0.0416666667 'd')	5.0.0
+obs.json	0.0416666667 'd' = 1 'h'	5.0.0
+obs.json	0.0416666667 'd' != 1 'h'	5.0.0
+obs.json	0.0416666667 'd' < 1 'h'	5.0.0
+obs.json	0.0416666667 'd' <= 1 'h'	5.0.0
+obs.json	0.0416666667 'd' > 1 'h'	5.0.0
+obs.json	0.0416666667 'd' >= 1 'h'	5.0.0
+obs.json	(0.0416666667 'd' | 1 'h').count()	5.0.0
+obs.json	0.0416666667 'd' in (1 'h')	5.0.0
+obs.json	1 'cm' = 10.0 'mm'	5.0.0
+obs.json	1 'cm' = 1 'm'	5.0.0
+obs.json	1 week = 1 'wk'	5.0.0
+obs.json	1 second = 1 's'	5.0.0
+obs.json	1 year = 1 'a'	5.0.0
+obs.json	1 'g' = 1000 'mg'	5.0.0
+obs.json	37 'Cel' = 310.15 'K'	5.0.0
+obs.json	310.15 'K' = 37 'Cel'	5.0.0
+obs.json	98.6 '[degF]' = 37 'Cel'	5.0.0
+obs.json	37 'Cel' = 98.6 '[degF]'	5.0.0
+obs.json	37 'Cel' < 310.16 'K'	5.0.0
+obs.json	1 'mg{total}' = 1000 'ug'	5.0.0
+obs.json	1000 'ug' = 1 'mg{total}'	5.0.0
+obs.json	500 '%' = 5	5.0.0
+obs.json	5 = 500 '%'	5.0.0
+obs.json	1 '{tbl}' = 1	5.0.0
+obs.json	1 '10*3' = 1000	5.0.0
+obs.json	(500 '%' | 5).count()	5.0.0
+obs.json	-0.0 'mg' = 0 'g'	5.0.0
+obs.json	0 'g' = -0.0 'mg'	5.0.0
+obs.json	1 '[pH]' = 0.1 'mol/L'	5.0.0
+obs.json	0.1 'mol/L' = 1 '[pH]'	5.0.0
+obs.json	1 '[pH]' < 0.05 'mol/L'	5.0.0
+obs.json	0.05 'mol/L' < 1 '[pH]'	5.0.0
+obs.json	1 '[pH]' < 2 '[pH]'	5.0.0
+obs.json	(1 '[pH]' | 0.1 'mol/L').count()	5.0.0
+obs.json	1 year = 12 months	5.0.0
+obs.json	1 year = 365 days	5.0.0
+obs.json	365 days = 365 'd'	5.0.0
+obs.json	1 year = 365 'd'	5.0.0
+obs.json	12 months = 360 days	5.0.0
+obs.json	1 year = 360 days	5.0.0
+obs.json	Observation.referenceRange[0].low = Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].high = Observation.referenceRange[0].low	5.0.0
+obs.json	Observation.referenceRange[0].low < Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].low <= Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].high <= Observation.referenceRange[0].low	5.0.0
+obs.json	(Observation.referenceRange[0].low | Observation.referenceRange[0].high).count()	5.0.0
+obs.json	(Observation.referenceRange[0].high | Observation.referenceRange[0].low).count()	5.0.0
+obs.json	Observation.referenceRange[0].low in Observation.referenceRange[0].high	5.0.0
+obs.json	Observation.referenceRange[0].high contains Observation.referenceRange[0].low	5.0.0
+obs.json	Observation.referenceRange[1].low = Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[1].high = Observation.referenceRange[1].low	5.0.0
+obs.json	Observation.referenceRange[1].low < Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[1].low <= Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[1].high <= Observation.referenceRange[1].low	5.0.0
+obs.json	(Observation.referenceRange[1].low | Observation.referenceRange[1].high).count()	5.0.0
+obs.json	(Observation.referenceRange[1].high | Observation.referenceRange[1].low).count()	5.0.0
+obs.json	Observation.referenceRange[1].low in Observation.referenceRange[1].high	5.0.0
+obs.json	Observation.referenceRange[1].high contains Observation.referenceRange[1].low	5.0.0
+obs.json	Observation.referenceRange[2].low = Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].high = Observation.referenceRange[2].low	5.0.0
+obs.json	Observation.referenceRange[2].low < Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].low <= Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].high <= Observation.referenceRange[2].low	5.0.0
+obs.json	(Observation.referenceRange[2].low | Observation.referenceRange[2].high).count()	5.0.0
+obs.json	(Observation.referenceRange[2].high | Observation.referenceRange[2].low).count()	5.0.0
+obs.json	Observation.referenceRange[2].low in Observation.referenceRange[2].high	5.0.0
+obs.json	Observation.referenceRange[2].high contains Observation.referenceRange[2].low	5.0.0
+obs.json	Observation.referenceRange[3].low = Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].high = Observation.referenceRange[3].low	5.0.0
+obs.json	Observation.referenceRange[3].low < Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].low <= Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].high <= Observation.referenceRange[3].low	5.0.0
+obs.json	(Observation.referenceRange[3].low | Observation.referenceRange[3].high).count()	5.0.0
+obs.json	(Observation.referenceRange[3].high | Observation.referenceRange[3].low).count()	5.0.0
+obs.json	Observation.referenceRange[3].low in Observation.referenceRange[3].high	5.0.0
+obs.json	Observation.referenceRange[3].high contains Observation.referenceRange[3].low	5.0.0
+obs.json	Observation.referenceRange.low.distinct().count()	5.0.0
+obs.json	Observation.referenceRange.high.distinct().count()	5.0.0
+obs.json	(Observation.referenceRange.low | Observation.referenceRange.high).count()	5.0.0
+obs.json	Observation.referenceRange.low.intersect(Observation.referenceRange.high).count()	5.0.0
+obs.json	Observation.referenceRange.high.exclude(Observation.referenceRange.low).count()	5.0.0
+obs.json	1 'a' = 365.25 days	4.0.1
+obs.json	365.25 days = 1 'a'	4.0.1
+obs.json	1 'mo' = 30.4375 days	4.0.1
+obs.json	(1 'a' | 365.25 days).count()	4.0.1
+obs.json	(365.25 days | 1 'a').count()	4.0.1
+obs.json	1 'a' = 365.25 days	5.0.0
+obs.json	365.25 days = 1 'a'	5.0.0
+obs.json	1 'mo' = 30.4375 days	5.0.0
+obs.json	(1 'a' | 365.25 days).count()	5.0.0
+obs.json	(365.25 days | 1 'a').count()	5.0.0

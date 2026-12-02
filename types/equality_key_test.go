@@ -354,7 +354,7 @@ func TestEqualityKeyOfScalars(t *testing.T) {
 			t.Errorf("%v and %v share the key %q", pair[0], pair[1], ka)
 		}
 	}
-	for _, v := range []Value{mustQuantity("1 'g'"), quantityObject("1", "g"), setDate("2020-01-01"), setDateTime("2020-01-01T10:00:00Z"), mustTime("10:00:00")} {
+	for _, v := range []Value{setDate("2020-01-01"), setDateTime("2020-01-01T10:00:00Z"), mustTime("10:00:00")} {
 		if key, ok := equalityKey(v); ok {
 			t.Errorf("%T(%s) has the key %q, and should have none", v, v, key)
 		}

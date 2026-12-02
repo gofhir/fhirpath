@@ -267,10 +267,11 @@ func TestObjectEqualityKeepsTheDirectionsOfItsChildren(t *testing.T) {
 	if !number.Equivalent(quantity) || quantity.Equivalent(number) {
 		t.Errorf("{q:1} ~ {q:quantity} is %v and the reverse %v, want true and false", number.Equivalent(quantity), quantity.Equivalent(number))
 	}
-	// FP-21
+	// FP-21, closed by 028: = compares the exact values, so a rounded twelfth of
+	// a year is not a month in either direction
 	years, month := mustQuantity("0.0833333333333333 year"), mustQuantity("1 month")
-	if !years.Equal(month) || month.Equal(years) {
-		t.Errorf("0.0833333333333333 year = 1 month is %v and the reverse %v, want true and false", years.Equal(month), month.Equal(years))
+	if years.Equal(month) || month.Equal(years) {
+		t.Errorf("0.0833333333333333 year = 1 month is %v and the reverse %v, want false and false", years.Equal(month), month.Equal(years))
 	}
 	// FP-26
 	bel, one := mustQuantity("1 'B'"), mustQuantity("14 '1'")
