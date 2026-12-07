@@ -259,6 +259,14 @@ result, err := expr.EvaluateWithOptions(resource,
 )
 ```
 
+El límite acota cuánto crece una colección más allá del recurso, no el tamaño del
+recurso: `descendants()` sobre un recurso de 50.000 nodos responde con un límite de
+5.000, y `descendants().descendants()` o `entry.select(%resource).entry`, que
+repiten nodos, dan error al pasar los nodos del recurso. `where()` y `select()`
+revisan su entrada con el límite simple. No acota el tiempo
+(`descendants().all(descendants().exists())` sigue siendo cuadrática): para eso
+use `WithTimeout`. Vea [Opciones y Contexto](/docs/advanced/options-and-context/#límites-de-tamaño-de-colección).
+
 ## Evitar Conversiones Innecesarias
 
 La biblioteca trabaja con `types.Collection` (un slice de `types.Value`). Evite

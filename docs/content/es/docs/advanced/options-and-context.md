@@ -27,7 +27,7 @@ La estructura subyacente `EvalOptions` contiene estos campos:
 | `Ctx`              | `context.Context`           | `context.Background()`| Contexto para cancelación y propagación de plazos     |
 | `Timeout`          | `time.Duration`             | 5 s                   | Tiempo máximo de reloj de pared para una evaluación   |
 | `MaxDepth`         | `int`                       | 100                   | Límite de recursión para `descendants()` y rutas anidadas |
-| `MaxCollectionSize`| `int`                       | 10 000                | Número máximo de elementos en cualquier resultado intermedio |
+| `MaxCollectionSize`| `int`                       | 10 000                | Cuánto puede crecer una colección más allá de su entrada (ver abajo); 0 lo desactiva |
 | `Variables`        | `map[string]types.Collection`| mapa vacío            | Variables externas accesibles via `%name`             |
 | `Resolver`         | `ReferenceResolver`         | nil                   | Manejador para la función `resolve()`                 |
 
@@ -141,9 +141,30 @@ Establezca `MaxDepth` en `0` para usar el valor predeterminado de 100.
 
 ## Límites de Tamaño de Colección
 
-La opción `WithMaxCollectionSize` limita el número de elementos en cualquier colección
-intermedia. Si una expresión produce más elementos que el límite, la evaluación
-devuelve un error en lugar de consumir memoria sin límite.
+`WithMaxCollectionSize` protege de las expresiones que construyen mucho más de
+lo que recibieron. Acota cuánto puede crecer una colección más allá de la
+entrada, no el tamaño de la entrada misma. Un límite de 0 o menos lo desactiva.
+
+Se aplican dos reglas, según dónde se construye la colección:
+
+- **El límite simple.** `where()` revisa su entrada; `select()` su entrada y su
+  salida; `repeat()` y `repeatAll()` cada nivel; `aggregate()` su `$total` entre
+  pasos. Más elementos que el límite es un error.
+- **El límite, o los nodos de la entrada si son más.** En los demás sitios donde
+  una colección puede superar su entrada: la navegación (`a.b`), `children()`,
+  `descendants()` y `combine()`. Ahí es un error solo cuando la colección tiene
+  más elementos que el límite y que los *nodos* de la entrada: los valores JSON
+  del recurso que no son arreglos (objetos, elementos de arreglo y valores de
+  campo, `null` incluido, también los valores de `resourceType`), más los de las variables que
+  quien llama puso con `WithVariable` o `SetVariable`, como `%resource`. Navegar
+  nodos distintos no suma más que eso, así que en general solo lo logra la
+  repetición (`.value` es la excepción: da un valor de System junto a su
+  elemento, y `name.given.combine(name.given.value)` puede fallar con un límite
+  pequeño):
+  `descendants().descendants()`, o `entry.select(%resource).entry`, que da n²
+  elementos para n entradas. `split()` y `toChars()` dan a lo sumo un elemento
+  por carácter, así que para ellas el tamaño de la entrada son sus bytes. `|` y
+  `union()` no se revisan: eliminan duplicados.
 
 ```go
 package main
@@ -154,33 +175,50 @@ import (
 )
 
 func main() {
-    // A Bundle with many entries.
+    // Un Bundle con cinco entradas: 22 nodos.
     bundle := []byte(`{
         "resourceType": "Bundle",
         "entry": [
             {"resource": {"resourceType": "Patient", "id": "1"}},
             {"resource": {"resourceType": "Patient", "id": "2"}},
-            {"resource": {"resourceType": "Patient", "id": "3"}}
+            {"resource": {"resourceType": "Patient", "id": "3"}},
+            {"resource": {"resourceType": "Patient", "id": "4"}},
+            {"resource": {"resourceType": "Patient", "id": "5"}}
         ]
     }`)
 
-    expr := fhirpath.MustCompile("Bundle.entry.resource")
+    // select(%resource) repite el Bundle una vez por entrada, y el paso que
+    // sigue da todas las entradas cada vez: 25 elementos, más que el límite de
+    // 5 y que los 22 nodos del Bundle.
+    expr := fhirpath.MustCompile("entry.select(%resource).entry")
 
-    // Limit intermediate collections to 500 elements.
     result, err := expr.EvaluateWithOptions(bundle,
-        fhirpath.WithMaxCollectionSize(500),
+        fhirpath.WithMaxCollectionSize(5),
     )
     if err != nil {
         fmt.Println("collection too large:", err)
         return
     }
-    fmt.Println("resources:", len(result))
+    fmt.Println("entries:", len(result))
 }
 ```
 
-El límite predeterminado es 10 000, lo cual es generoso para la mayoría de cargas de trabajo. Redúzcalo cuando
-evalúe expresiones no confiables para prevenir denegación de servicio por agotamiento
-de memoria.
+`Bundle.entry.resource` sobre el mismo Bundle da 5 elementos, que no es un error
+con ningún límite: no repite ningún nodo.
+
+Lo que conviene saber al fijarlo:
+
+- El valor por defecto de 10 000 rige en las llamadas `*WithOptions`.
+  `Evaluate`, `Expression.Evaluate` y `Document.Evaluate` no ponen límite.
+- No acota el tiempo: `descendants().all(descendants().exists())` sigue siendo
+  cuadrática. Para eso use `WithTimeout`.
+- No acota las cadenas que una expresión construye.
+- Los elementos que vienen de fuera de la entrada, de `resolve()` o de
+  `elementDefinition()`, no suben los nodos que se cuentan, ni las variables que
+  una expresión crea con `defineVariable()`.
+
+Reduzca el límite cuando evalúe expresiones no confiables para prevenir
+denegación de servicio por agotamiento de memoria.
 
 ## Variables Personalizadas
 
@@ -319,7 +357,7 @@ func main() {
 | `WithContext(ctx)`              | Establecer el `context.Context` padre                     |
 | `WithTimeout(d)`               | Establecer el tiempo de espera de evaluación              |
 | `WithMaxDepth(n)`              | Establecer la profundidad máxima de recursión             |
-| `WithMaxCollectionSize(n)`     | Establecer el tamaño máximo de colección intermedia       |
+| `WithMaxCollectionSize(n)`     | Acotar cuánto puede crecer una colección más allá de su entrada |
 | `WithVariable(name, value)`    | Inyectar una variable externa accesible via `%name`       |
 | `WithResolver(r)`              | Establecer un `ReferenceResolver` (ver [Resolvedores Personalizados](../custom-resolvers/)) |
 | `DefaultOptions()`             | Devuelve un nuevo `EvalOptions` con todos los valores por defecto aplicados |

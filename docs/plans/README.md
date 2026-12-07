@@ -1,11 +1,14 @@
 # Resume point
 
-- **Active increment:** 029 (FP-34), steps 1–3 done 2026-12-02, with no
-  engine change. All three engines agree that `a_j`, `a_g`, `a_t`, `mo_j`,
-  `mo_g` and `mo_s` equal their days. The increment pins them: truth cases,
-  91 battery expressions, CONFORMANCE, FP-34 closed. Plan:
-  `docs/plans/029-ucum-year-variants.md`. The user approved the
-  conclusion, commit, PR and merge 2026-12-02.
+- **Active increment:** 030 (#242, where `WithMaxCollectionSize` applies).
+  Step 1, prior review, done 2026-12-02: `docs/plans/030-collection-size-limit.md`.
+  D1 = B (user, 2026-12-02). Measured that B as listed breaks `ele-1`,
+  `csd-1` and `que-2` on official resources and leaves an n² navigation
+  hole; the user chose B′ (floor = input size, plan §4). Step 2 plan written
+  (§5). Step 3: round 1 by an Opus reviewer (user, 2026-12-03), 12 findings,
+  11 accepted (§6). Round 2: 5 findings (2 medium), all accepted (§7). Round 3: 6 findings (2 medium, resolved in the text; §8); cap reached. User approved the plan 2026-12-03. Steps 5-7 done 2026-12-03 (Sonnet): make check green, 15 mutants killed, corpus over the >10,000-node official resources identical to main (`make corpus-growth BASE=main`). bench-corpus `document` 13% slower (node scan, 26 evaluations past the limit). Node count cached on the object (user, 2026-12-04): `document` +0.5% against main. `make check` green 2026-12-07. Code review round 1: 5 findings, all accepted (plan §10); fixes running (Sonnet). Round 2: 5 findings (2 medium: getExtensionValue unchecked, docs example), fixes running (plan §11). Round 3 converged 2026-12-07 (plan §12-§13). **Next: the user decides commit, PR and merge.**
+- **Merged:** 029 (FP-34, no engine change) merged 2026-12-02 as 12380da
+  (PR #278). Plan: `docs/plans/029-ucum-year-variants.md`.
 - **Merged:** 028 (FP-31, FP-32, FP-21, exact quantity equality and the key)
   merged 2026-12-02 as 38a17bf (PR #277). Plan and evidence:
   `docs/plans/028-quantity-equality-key.md`. R3-1 is a known loss (UC-1,

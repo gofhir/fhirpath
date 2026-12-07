@@ -3,7 +3,7 @@ ANTLR_JAR     := build/antlr-$(ANTLR_VERSION)-complete.jar
 ANTLR_URL     := https://www.antlr.org/download/antlr-$(ANTLR_VERSION)-complete.jar
 GRAMMAR       := grammar/fhirpath.g4
 
-.PHONY: help check extension-shortcut validator-jar generate generate-check test test-race bench bench-compare bench-corpus lint conformance spec-sources difftest three-engine corpusdiff clean
+.PHONY: help check extension-shortcut validator-jar generate generate-check test test-race bench bench-compare bench-corpus lint conformance spec-sources difftest three-engine corpusdiff corpus-growth clean
 
 help:
 	@echo "check           Gate a change: generated parser, lint, tests with the race detector"
@@ -22,6 +22,7 @@ help:
 	@echo "extension-shortcut  Check extension(url) and getExtensionValue(url) over the official examples"
 	@echo "validator-jar   Install the pinned HL7 validator jar three-engine runs (about 188 MB)"
 	@echo "corpusdiff      Compare this tree's answers over the FHIR examples against BASE"
+	@echo "corpus-growth   Compare this tree's answers over the official resources above 10,000 nodes against BASE (plan 030)"
 	@echo "conformance-update  Re-baseline the conformance known-failures lists"
 	@echo "clean           Remove build artifacts"
 
@@ -176,6 +177,12 @@ FHIR ?= all
 
 corpusdiff:
 	@VERBOSE=$(VERBOSE) scripts/corpusdiff.sh $(BASE) $(FHIR)
+
+# The official resources above 10,000 nodes, evaluated as go-validator does, at
+# the default collection-size limit: this tree against BASE (plan 030). Takes
+# several minutes.
+corpus-growth:
+	@scripts/corpus-growth.sh $(BASE)
 
 conformance-update:
 	@cd conformance && go test -run 'TestOfficialSuite|TestSpecCases' -update-known-failures .

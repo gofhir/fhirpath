@@ -23,6 +23,10 @@ import (
 // against it from one goroutine at a time, or give each goroutine its own.
 type Document struct {
 	root types.Collection
+	// sizes is what the root measures for the collection-size limit, worked
+	// out once however many evaluations ask. Like the rest of a Document, not
+	// for concurrent use.
+	sizes eval.RootSizes
 }
 
 // NewDocument reads a JSON resource for repeated evaluation.
@@ -95,5 +99,7 @@ func (d *Document) EvaluateWithContext(expr *Expression, ctx *eval.Context) (Col
 // call defineVariable() need one each; the reading of the resource is shared
 // either way.
 func (d *Document) Context() *eval.Context {
-	return eval.NewContextForRoot(d.root)
+	ctx := eval.NewContextForRoot(d.root)
+	ctx.UseRootSizes(&d.sizes)
+	return ctx
 }

@@ -23,7 +23,8 @@ type EvalOptions struct {
     // MaxDepth limits recursion depth for descendants() (0 means default of 100).
     MaxDepth int
 
-    // MaxCollectionSize limits output collection size (0 means no limit).
+    // MaxCollectionSize bounds how far a collection can grow beyond its input
+    // (0 means no limit). See WithMaxCollectionSize.
     MaxCollectionSize int
 
     // Variables are external variables accessible via %name in expressions.
@@ -135,7 +136,9 @@ result, err := expr.EvaluateWithOptions(resource,
 
 ### WithMaxCollectionSize
 
-Establece el número máximo de valores permitidos en una colección de resultados. Esto previene el uso excesivo de memoria cuando las expresiones producen conjuntos de resultados muy grandes. El valor por defecto es 10000.
+Acota cuánto puede crecer una colección más allá de su entrada, lo que previene el uso excesivo de memoria cuando una expresión repite nodos (`descendants().descendants()`, `entry.select(%resource).entry`). El valor por defecto es 10000, y un valor de 0 o menos desactiva el límite.
+
+`where()`, `select()`, `repeat()`, `repeatAll()` y `aggregate()` sujetan sus colecciones al límite. Donde una colección se construye con los nodos de la entrada (navegación, `children()`, `descendants()`, `combine()`), es un error solo por encima del límite **y** de los nodos del recurso y de las variables puestas con `WithVariable` (los bytes, para `split()` y `toChars()`), así que un recurso mayor que el límite se puede navegar. `Evaluate` y `Document.Evaluate` no ponen límite; el valor por defecto rige en las llamadas `*WithOptions`. Vea [Opciones y Contexto](/docs/advanced/options-and-context/#límites-de-tamaño-de-colección).
 
 ```go
 func WithMaxCollectionSize(size int) EvalOption
@@ -366,7 +369,7 @@ fmt.Println(result)
 | `WithContext` | `context.Background()` | Establece el contexto de cancelación |
 | `WithTimeout` | `5s` | Tiempo máximo de evaluación |
 | `WithMaxDepth` | `100` | Profundidad máxima de recursión para `descendants()` |
-| `WithMaxCollectionSize` | `10000` | Tamaño máximo de la colección de resultados |
+| `WithMaxCollectionSize` | `10000` | Cuánto puede crecer una colección más allá de su entrada |
 | `WithVariable` | Ninguno | Define variables externas accesibles vía `%name` |
 | `WithResolver` | `nil` | Proporciona resolución de referencias para `resolve()` |
 | `WithModel` | `nil` | Proporciona metadatos de tipos específicos de versión FHIR |

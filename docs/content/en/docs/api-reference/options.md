@@ -23,7 +23,8 @@ type EvalOptions struct {
     // MaxDepth limits recursion depth for descendants() (0 means default of 100).
     MaxDepth int
 
-    // MaxCollectionSize limits output collection size (0 means no limit).
+    // MaxCollectionSize bounds how far a collection can grow beyond its input
+    // (0 means no limit). See WithMaxCollectionSize.
     MaxCollectionSize int
 
     // Variables are external variables accessible via %name in expressions.
@@ -135,7 +136,9 @@ result, err := expr.EvaluateWithOptions(resource,
 
 ### WithMaxCollectionSize
 
-Sets the maximum number of values allowed in a result collection. This prevents excessive memory usage when expressions produce very large result sets. The default is 10000.
+Bounds how far a collection can grow beyond its input, which prevents excessive memory usage when an expression repeats nodes (`descendants().descendants()`, `entry.select(%resource).entry`). The default is 10000, and a value of 0 or less disables the limit.
+
+`where()`, `select()`, `repeat()`, `repeatAll()` and `aggregate()` hold their collections to the limit. Where a collection is built from the input's nodes (navigation, `children()`, `descendants()`, `combine()`), it is an error only above the limit **and** above the number of nodes of the resource and of the variables set with `WithVariable` (bytes, for `split()` and `toChars()`), so a resource larger than the limit can still be navigated. `Evaluate` and `Document.Evaluate` set no limit; the default applies to the `*WithOptions` calls. See [Options and Context](/docs/advanced/options-and-context/#collection-size-limits).
 
 ```go
 func WithMaxCollectionSize(size int) EvalOption
@@ -369,7 +372,7 @@ fmt.Println(result)
 | `WithContext` | `context.Background()` | Sets the cancellation context |
 | `WithTimeout` | `5s` | Maximum evaluation time |
 | `WithMaxDepth` | `100` | Maximum recursion depth for `descendants()` |
-| `WithMaxCollectionSize` | `10000` | Maximum result collection size |
+| `WithMaxCollectionSize` | `10000` | How far a collection may grow beyond its input |
 | `WithVariable` | None | Defines external variables accessible via `%name` |
 | `WithResolver` | `nil` | Provides reference resolution for `resolve()` |
 | `WithModel` | `nil` | Provides FHIR version-specific type metadata |

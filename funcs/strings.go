@@ -2,6 +2,7 @@ package funcs
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gofhir/fhirpath/eval"
 	"github.com/gofhir/fhirpath/types"
@@ -503,7 +504,7 @@ func fnUpper(_ *eval.Context, input types.Collection, _ []interface{}) (types.Co
 }
 
 // fnToChars converts string to a collection of single characters.
-func fnToChars(_ *eval.Context, input types.Collection, _ []interface{}) (types.Collection, error) {
+func fnToChars(ctx *eval.Context, input types.Collection, _ []interface{}) (types.Collection, error) {
 	if input.Empty() {
 		return types.Collection{}, nil
 	}
@@ -516,6 +517,12 @@ func fnToChars(_ *eval.Context, input types.Collection, _ []interface{}) (types.
 		return types.Collection{}, nil
 	}
 
+	// Se cuenta antes de construir: lo que pasa de los bytes de la entrada no
+	// se construye.
+	if err := ctx.CheckTextGrowth(utf8.RuneCountInString(str)); err != nil {
+		return nil, err
+	}
+
 	result := types.Collection{}
 	for _, ch := range str {
 		result = append(result, types.NewString(string(ch)))
@@ -525,7 +532,7 @@ func fnToChars(_ *eval.Context, input types.Collection, _ []interface{}) (types.
 }
 
 // fnSplit splits a string by the given separator.
-func fnSplit(_ *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
+func fnSplit(ctx *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
 	if input.Empty() {
 		return types.Collection{}, nil
 	}
@@ -543,8 +550,16 @@ func fnSplit(_ *eval.Context, input types.Collection, args []interface{}) (types
 		return types.Collection{}, nil
 	}
 
+	count := strings.Count(str, separator) + 1
+	if separator == "" {
+		count = utf8.RuneCountInString(str)
+	}
+	if err := ctx.CheckTextGrowth(count); err != nil {
+		return nil, err
+	}
+
 	parts := strings.Split(str, separator)
-	result := types.Collection{}
+	result := make(types.Collection, 0, len(parts))
 	for _, part := range parts {
 		result = append(result, types.NewString(part))
 	}

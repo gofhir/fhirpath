@@ -469,7 +469,11 @@ func fnExtension(ctx *eval.Context, input types.Collection, args []interface{}) 
 	// url), so the extensions are read as that navigation reads them: typed
 	// as Extension by the model and placed at their element, and a
 	// primitive's through the element FHIR writes beside it.
-	for _, ext := range ctx.Member(input, "extension") {
+	members, err := ctx.MemberChecked(input, "extension")
+	if err != nil {
+		return nil, err
+	}
+	for _, ext := range members {
 		extObj, ok := ext.(*types.ObjectValue)
 		if !ok {
 			continue
@@ -508,7 +512,9 @@ func fnGetExtensionValue(ctx *eval.Context, input types.Collection, args []inter
 	if err != nil {
 		return nil, err
 	}
-	return ctx.Member(extensions, "value"), nil
+	// Un value[x] escrito como arreglo da un elemento por cada uno: este paso
+	// puede pasar el piso aunque extension(url) no, así que se revisa.
+	return ctx.MemberChecked(extensions, "value")
 }
 
 // fnGetReferenceKey extracts the resource type and ID from a reference.

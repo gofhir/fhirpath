@@ -27,7 +27,7 @@ The underlying `EvalOptions` struct contains these fields:
 | `Ctx`              | `context.Context`           | `context.Background()`| Context for cancellation and deadline propagation     |
 | `Timeout`          | `time.Duration`             | 5 s                   | Maximum wall-clock time for one evaluation            |
 | `MaxDepth`         | `int`                       | 100                   | Recursion limit for `descendants()` and nested paths  |
-| `MaxCollectionSize`| `int`                       | 10 000                | Maximum number of elements in any intermediate result |
+| `MaxCollectionSize`| `int`                       | 10 000                | How far a collection may grow beyond its input (see below); 0 disables it |
 | `Variables`        | `map[string]types.Collection`| empty map             | External variables accessible via `%name`             |
 | `Resolver`         | `ReferenceResolver`         | nil                   | Handler for the `resolve()` function                  |
 
@@ -141,9 +141,30 @@ Set `MaxDepth` to `0` to use the default of 100.
 
 ## Collection Size Limits
 
-The `WithMaxCollectionSize` option caps the number of elements in any intermediate
-collection. If an expression produces more elements than the limit, the evaluation
-returns an error rather than consuming unbounded memory.
+`WithMaxCollectionSize` guards against expressions that build far more than
+they were given. It bounds how far a collection can grow beyond the input, not
+the size of the input itself. A limit of 0 or less turns it off.
+
+Two rules apply, by where the collection is built:
+
+- **The plain limit.** `where()` checks its input; `select()` its input and its
+  output; `repeat()` and `repeatAll()` each level; `aggregate()` its `$total`
+  between steps. More items than the limit is an error.
+- **The limit, or the input's nodes if larger.** Elsewhere a collection can
+  outgrow its input: navigation (`a.b`), `children()`, `descendants()` and
+  `combine()`. There it is an error only when the collection has more items
+  than both the limit and the *nodes* of the input: the JSON values of the
+  resource that are not arrays (objects, array items and field values, `null`
+  included, `resourceType` values too), plus those of the variables the caller
+  set with `WithVariable` or `SetVariable`, such as `%resource`. Navigating
+  distinct nodes does not add up to more than that, so in general only
+  repetition does (`.value` is the exception: it yields a System value beside
+  its element, so `name.given.combine(name.given.value)` can err at a small
+  limit):
+  `descendants().descendants()`, or `entry.select(%resource).entry`, which
+  yields n² items for n entries. `split()` and `toChars()` yield one item per
+  character at most, so for them the size of the input is its bytes.
+  `|` and `union()` are not checked: they remove duplicates.
 
 ```go
 package main
@@ -154,33 +175,50 @@ import (
 )
 
 func main() {
-    // A Bundle with many entries.
+    // A Bundle with five entries: 22 nodes.
     bundle := []byte(`{
         "resourceType": "Bundle",
         "entry": [
             {"resource": {"resourceType": "Patient", "id": "1"}},
             {"resource": {"resourceType": "Patient", "id": "2"}},
-            {"resource": {"resourceType": "Patient", "id": "3"}}
+            {"resource": {"resourceType": "Patient", "id": "3"}},
+            {"resource": {"resourceType": "Patient", "id": "4"}},
+            {"resource": {"resourceType": "Patient", "id": "5"}}
         ]
     }`)
 
-    expr := fhirpath.MustCompile("Bundle.entry.resource")
+    // select(%resource) repeats the Bundle once per entry, and the step after
+    // it yields every entry each time: 25 items, more than the limit of 5 and
+    // than the 22 nodes of the Bundle.
+    expr := fhirpath.MustCompile("entry.select(%resource).entry")
 
-    // Limit intermediate collections to 500 elements.
     result, err := expr.EvaluateWithOptions(bundle,
-        fhirpath.WithMaxCollectionSize(500),
+        fhirpath.WithMaxCollectionSize(5),
     )
     if err != nil {
         fmt.Println("collection too large:", err)
         return
     }
-    fmt.Println("resources:", len(result))
+    fmt.Println("entries:", len(result))
 }
 ```
 
-The default limit is 10 000, which is generous for most workloads. Lower it when
-evaluating untrusted expressions to prevent denial-of-service through memory
-exhaustion.
+`Bundle.entry.resource` over the same Bundle yields 5 items, which is not an
+error whatever the limit: it never repeats a node.
+
+What to know when setting it:
+
+- The default of 10 000 applies to the `*WithOptions` calls. `Evaluate`,
+  `Expression.Evaluate` and `Document.Evaluate` set no limit.
+- It does not bound time: `descendants().all(descendants().exists())` stays
+  quadratic. Use `WithTimeout` for that.
+- It does not bound strings an expression builds.
+- Items that come from outside the input, from `resolve()` or
+  `elementDefinition()`, do not raise the nodes counted, and neither do the
+  variables an expression makes with `defineVariable()`.
+
+Lower the limit when evaluating untrusted expressions to prevent
+denial-of-service through memory exhaustion.
 
 ## Custom Variables
 
@@ -319,7 +357,7 @@ func main() {
 | `WithContext(ctx)`              | Set the parent `context.Context`                          |
 | `WithTimeout(d)`               | Set the evaluation timeout                                |
 | `WithMaxDepth(n)`              | Set the maximum recursion depth                           |
-| `WithMaxCollectionSize(n)`     | Set the maximum intermediate collection size              |
+| `WithMaxCollectionSize(n)`     | Bound how far a collection may grow beyond its input     |
 | `WithVariable(name, value)`    | Inject an external variable accessible via `%name`        |
 | `WithResolver(r)`              | Set a `ReferenceResolver` (see [Custom Resolvers](../custom-resolvers/)) |
 | `DefaultOptions()`             | Returns a new `EvalOptions` with all defaults applied     |
