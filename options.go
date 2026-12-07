@@ -19,7 +19,13 @@ type EvalOptions struct {
 	// MaxDepth limits recursion depth for descendants() (0 means default of 100)
 	MaxDepth int
 
-	// MaxCollectionSize limits output collection size (0 means no limit)
+	// MaxCollectionSize bounds how far a collection can grow beyond its input
+	// (0 or less means no limit). where(), select(), repeat(), repeatAll() and
+	// aggregate() hold their collections to it; navigation, children(),
+	// descendants() and combine() error only above it and above the nodes of
+	// the input (the bytes, for split() and toChars()), so a resource larger
+	// than the limit can still be navigated. Evaluate sets no limit; the
+	// default applies to the *WithOptions calls.
 	MaxCollectionSize int
 
 	// Variables are external variables accessible via %name
@@ -96,7 +102,8 @@ func WithMaxDepth(depth int) EvalOption {
 	}
 }
 
-// WithMaxCollectionSize sets the maximum output collection size.
+// WithMaxCollectionSize bounds how far a collection can grow beyond its input.
+// See EvalOptions.MaxCollectionSize.
 func WithMaxCollectionSize(size int) EvalOption {
 	return func(o *EvalOptions) {
 		o.MaxCollectionSize = size

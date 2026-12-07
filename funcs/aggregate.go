@@ -136,6 +136,9 @@ func fnChildren(ctx *eval.Context, input types.Collection, _ []interface{}) (typ
 				result = append(result, child.Value)
 			}
 		}
+		if err := ctx.CheckGrowth(len(result)); err != nil {
+			return nil, err
+		}
 	}
 
 	return result, nil
@@ -186,6 +189,10 @@ func fnDescendants(ctx *eval.Context, input types.Collection, _ []interface{}) (
 			for _, child := range obj.TypedChildren(current.path, res) {
 				result = append(result, child.Value)
 				queue = append(queue, node{value: child.Value, path: child.Path, depth: current.depth + 1})
+				// Se revisa dentro del recorrido: lo que pasa del piso no se construye.
+				if err := ctx.CheckGrowth(len(result)); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -267,7 +274,7 @@ func primitiveValue(input types.Collection) (types.Value, bool) {
 // preserveOrder is false, or not supplied, there is no expectation of order".
 // A preserveOrder of more than one item, or other than a Boolean, ends the
 // evaluation; a Boolean written with no value is one, as in allTrue().
-func fnCombine(_ *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
+func fnCombine(ctx *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
 	if len(args) == 0 {
 		return nil, eval.InvalidArgumentsError("combine", 1, 0)
 	}
@@ -285,12 +292,15 @@ func fnCombine(_ *eval.Context, input types.Collection, args []interface{}) (typ
 		}
 	}
 
-	result := make(types.Collection, len(input))
-	copy(result, input)
-
-	if other, ok := args[0].(types.Collection); ok {
-		result = append(result, other...)
+	other, _ := args[0].(types.Collection)
+	// Antes de reservar: lo que pasa del piso no se construye.
+	if err := ctx.CheckCombineGrowth(len(input), len(other)); err != nil {
+		return nil, err
 	}
+
+	result := make(types.Collection, len(input), len(input)+len(other))
+	copy(result, input)
+	result = append(result, other...)
 
 	return result, nil
 }

@@ -120,6 +120,8 @@ type Context struct {
 	validJSON          bool               // data was given as already checked. See NewContextForValidJSON.
 	placed             bool               // whether the root is read under a model's type. See placeRoot.
 	clock              *clock             // the instant now(), today() and timeOfDay() answer. See Now.
+	floor              *floorCache        // the input's size the growth checks measure against. See startEvaluation.
+	rootMemo           *RootSizes         // what a root evaluated many times measures. See UseRootSizes.
 }
 
 // nowSource is where an evaluation reads the current time from.
@@ -165,23 +167,6 @@ func (c *Context) Now() time.Time {
 // answered the evaluation's own instant.
 func (c *Context) SetNow(t time.Time) {
 	c.clock = &clock{at: t, fixed: true}
-}
-
-// startClock gives an evaluation on c an instant of its own, unless SetNow
-// fixed one, and returns what puts back the context's own.
-func startClock(c *Context) (restore func()) {
-	if c.clock != nil && c.clock.fixed {
-		return func() {}
-	}
-	previous := c.clock
-	installed := &clock{}
-	c.clock = installed
-	return func() {
-		// A clock SetNow put in place during the evaluation stays.
-		if c.clock == installed {
-			c.clock = previous
-		}
-	}
 }
 
 // FHIR environment variables with a fixed value, defined by the FHIR
@@ -533,8 +518,20 @@ func (c *Context) PathOf(obj *types.ObjectValue) string {
 // placed at, which persists on the objects a Document caches, and a name
 // that starts with a capital letter selects the items of that type rather
 // than a member.
+//
+// It does not check the size of what it builds, as the expression does; a
+// caller that wants the check uses MemberChecked.
 func (c *Context) Member(input types.Collection, name string) types.Collection {
-	return (&Evaluator{ctx: c}).navigateMember(input, name)
+	//nolint:errcheck // sin revisión, navigateMember no devuelve error
+	result, _ := (&Evaluator{ctx: c}).navigateMember(input, name, false)
+	return result
+}
+
+// MemberChecked is Member that also errors when the members it collects grow
+// the collection beyond what the collection-size limit allows: more than the
+// larger of the limit and the nodes of the input.
+func (c *Context) MemberChecked(input types.Collection, name string) (types.Collection, error) {
+	return (&Evaluator{ctx: c}).navigateMember(input, name, true)
 }
 
 // CheckCancellation checks if the context has been canceled.
@@ -699,7 +696,7 @@ func NewEvaluator(ctx *Context, funcs FuncRegistry) *Evaluator {
 
 // Evaluate evaluates a parse tree and returns the result.
 func (e *Evaluator) Evaluate(tree antlr.ParseTree) (types.Collection, error) {
-	defer startClock(e.ctx)()
+	defer startEvaluation(e.ctx).end()
 	result := e.Visit(tree)
 	if err, ok := result.(error); ok {
 		return nil, err
@@ -885,7 +882,11 @@ func (e *Evaluator) VisitQuantityLiteral(ctx *grammar.QuantityLiteralContext) in
 // VisitMemberInvocation visits a member access.
 func (e *Evaluator) VisitMemberInvocation(ctx *grammar.MemberInvocationContext) interface{} {
 	name := stripBackticks(ctx.Identifier().GetText())
-	return e.navigateMember(e.ctx.This(), name)
+	result, err := e.navigateMember(e.ctx.This(), name, true)
+	if err != nil {
+		return err
+	}
+	return result
 }
 
 // VisitFunctionInvocation visits a function call.
@@ -3110,10 +3111,19 @@ func (e *Evaluator) nestedElementPath(obj *types.ObjectValue, name string) strin
 // navigateMember navigates to a member of objects in the collection.
 // Supports FHIR polymorphic elements (value[x] pattern) by automatically
 // resolving element names like "value" to their typed variants.
-func (e *Evaluator) navigateMember(input types.Collection, name string) types.Collection {
+//
+// With checked, it errors as soon as the members it has collected pass what
+// the collection-size limit allows, before it reads the next item, so that a
+// step over repeated items does not build what it cannot return.
+func (e *Evaluator) navigateMember(input types.Collection, name string, checked bool) (types.Collection, error) {
 	result := types.Collection{}
 
 	for _, item := range input {
+		if checked {
+			if err := e.ctx.CheckGrowth(len(result)); err != nil {
+				return nil, err
+			}
+		}
 		// A FHIR primitive has a value property, "the implicit value property
 		// that is actually of type System.String" for a string: its value as a
 		// System value, without the id and extensions of the element. A
@@ -3180,7 +3190,12 @@ func (e *Evaluator) navigateMember(input types.Collection, name string) types.Co
 		result = append(result, polymorphicChildren...)
 	}
 
-	return result
+	if checked {
+		if err := e.ctx.CheckGrowth(len(result)); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
 }
 
 // placeAt records on each object in children the element the model placed it

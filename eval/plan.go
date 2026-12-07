@@ -94,7 +94,11 @@ func compileNavigation(tree antlr.ParseTree) (Node, bool) {
 	case *grammar.MemberInvocationContext:
 		name := stripBackticks(ctx.Identifier().GetText())
 		return func(e *Evaluator) interface{} {
-			return e.navigateMember(e.ctx.This(), name)
+			result, err := e.navigateMember(e.ctx.This(), name, true)
+			if err != nil {
+				return err
+			}
+			return result
 		}, true
 
 	case *grammar.ThisInvocationContext:
@@ -600,7 +604,7 @@ func compileEquality(leftExpr, rightExpr grammar.IExpressionContext, op string) 
 
 // EvaluateNode evaluates a compiled Node and returns its result.
 func (e *Evaluator) EvaluateNode(n Node) (types.Collection, error) {
-	defer startClock(e.ctx)()
+	defer startEvaluation(e.ctx).end()
 	result := n(e)
 	if err, ok := result.(error); ok {
 		return nil, err

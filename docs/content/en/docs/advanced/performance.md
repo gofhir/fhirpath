@@ -259,6 +259,14 @@ result, err := expr.EvaluateWithOptions(resource,
 )
 ```
 
+The limit bounds how far a collection grows beyond the resource, not the size of
+the resource: `descendants()` over a resource of 50,000 nodes answers at a limit
+of 5,000, and `descendants().descendants()` or `entry.select(%resource).entry`,
+which repeat nodes, error once they pass the resource's nodes. `where()` and
+`select()` check their input against the plain limit. It does not bound time
+(`descendants().all(descendants().exists())` stays quadratic): use `WithTimeout`
+for that. See [Options and Context](/docs/advanced/options-and-context/#collection-size-limits).
+
 ## Avoid Unnecessary Conversions
 
 The library works with `types.Collection` (a slice of `types.Value`). Avoid
