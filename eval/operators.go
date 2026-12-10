@@ -710,7 +710,7 @@ func quantityPairVerdict(left, right types.Value) (verdict pairVerdict, isQuanti
 			// false, as fhirpath.js and the HL7 validator answer, where two
 			// quantities of different dimensions are unknown
 			return pairUnequal, true, nil
-		case !lq.Comparable(rq), lq.EqualityUndecided(rq):
+		case !lq.Decidable(rq), lq.EqualityUndecided(rq):
 			return pairUnknown, true, nil
 		case !lq.Equal(rq):
 			return pairUnequal, true, nil

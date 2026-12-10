@@ -273,10 +273,11 @@ func TestObjectEqualityKeepsTheDirectionsOfItsChildren(t *testing.T) {
 	if years.Equal(month) || month.Equal(years) {
 		t.Errorf("0.0833333333333333 year = 1 month is %v and the reverse %v, want false and false", years.Equal(month), month.Equal(years))
 	}
-	// FP-26
+	// FP-26, closed by 031 (FP-33): a bel against the unit 1 has no rational
+	// conversion, so the pair is undecided and ~ is false in both directions
 	bel, one := mustQuantity("1 'B'"), mustQuantity("14 '1'")
-	if !bel.Equivalent(one) || one.Equivalent(bel) {
-		t.Errorf("1 'B' ~ 14 '1' is %v and the reverse %v, want true and false", bel.Equivalent(one), one.Equivalent(bel))
+	if bel.Equivalent(one) || one.Equivalent(bel) {
+		t.Errorf("1 'B' ~ 14 '1' is %v and the reverse %v, want false and false", bel.Equivalent(one), one.Equivalent(bel))
 	}
 }
 

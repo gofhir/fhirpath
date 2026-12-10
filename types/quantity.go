@@ -269,6 +269,11 @@ func (q Quantity) Equivalent(other Value) bool {
 			o.unit = matchingUCUMUnit(o.unit)
 		}
 	}
+	// Una pareja sin forma racional (pH contra mol/L) no es equivalente: la
+	// guarda va después de la traducción del calendario, que la deja en UCUM
+	if q.noRationalForm(o) {
+		return false
+	}
 
 	g, ok := inLessGranular(q, o)
 	if !ok {
@@ -354,10 +359,16 @@ func inLessGranular(q, o Quantity) (granularity, bool) {
 // an angle, has no unit more granular than another, and the left operand's
 // unit is kept, as on a tie.
 func inLessGranularByPoints(q, o Quantity) (granularity, bool) {
+	// La misma escala con una anotación final es una unidad: sus valores se
+	// comparan tal cual, sin la conversión, que en una raíz cuadrada pierde el
+	// signo. Una pareja sin forma racional no llega aquí (Equivalent la descarta
+	// antes)
+	if ucum.SameScale(convertibleUnit(o.unit), convertibleUnit(q.unit)) {
+		return granularity{coarse: q, fine: o, converted: o.value}, true
+	}
 	step, err := ucum.Step(convertibleUnit(o.unit), convertibleUnit(q.unit))
 	if err != nil {
-		converted, convertErr := o.valueIn(q)
-		return granularity{coarse: q, fine: o, converted: converted}, convertErr == nil
+		return granularity{}, false
 	}
 	return inUnitOfStep(q, o, step)
 }
@@ -513,6 +524,30 @@ func (q Quantity) Comparable(other Quantity) bool {
 	}
 
 	return ucum.Comparable(convertibleUnit(q.unit), convertibleUnit(other.unit))
+}
+
+// Decidable reports whether the two quantities have an order: they are
+// Comparable, and the library gives their conversion a rational form. A
+// logarithmic, tan or square-root scale against another unit of its dimension
+// has none ([pH] against mol/L, B against dB), and the pair is left undecided
+// as units of another dimension are: = and the order are empty, ~ is false
+// (plan 031, decision D2). The same scale with one trailing annotation is one
+// unit, and decides.
+func (q Quantity) Decidable(other Quantity) bool {
+	return q.Comparable(other) && !q.noRationalForm(other)
+}
+
+// noRationalForm reports two different units the library gives no rational
+// conversion, see Decidable. It asks nothing of dimension: units of another
+// dimension are not in it, and are no pair to convert either.
+func (q Quantity) noRationalForm(other Quantity) bool {
+	// La misma unidad, una sin unidad y dos palabras de calendario no convierten
+	// nada que la biblioteca pueda rechazar
+	if q.unit == other.unit || q.unit == "" || other.unit == "" ||
+		isCalendarUnit(q.unit) && isCalendarUnit(other.unit) {
+		return false
+	}
+	return ucum.Undecidable(convertibleUnit(q.unit), convertibleUnit(other.unit))
 }
 
 // crossesCalendarYear reports a calendar duration against a UCUM unit where
@@ -682,8 +717,9 @@ func (q Quantity) valueIn(target Quantity) (decimal.Decimal, error) {
 // compareExact ordena dos cantidades de unidades distintas por sus valores
 // exactos, nunca por una conversión redondeada. Dos duraciones de calendario se
 // comparan por los largos del propio calendario, como decimales; una unidad UCUM
-// se convierte con los racionales de la biblioteca. Solo una unidad sin forma
-// racional, un logaritmo, vuelve a la conversión en coma flotante de valueIn.
+// se convierte con los racionales de la biblioteca. Una unidad sin forma
+// racional, un logaritmo, no se compara con otra unidad: da ErrIncompatibleUnits,
+// como una de otra dimensión.
 // Devuelve ErrIncompatibleUnits si las unidades no son conmensurables.
 func (q Quantity) compareExact(o Quantity) (int, error) {
 	// Dos duraciones de calendario se convierten dentro del calendario: los
@@ -708,20 +744,21 @@ func (q Quantity) compareExact(o Quantity) (int, error) {
 		return 0, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, o.unit)
 	}
 
+	// La misma escala con una anotación final (pH y [pH]{x}) es una unidad: sus
+	// valores se comparan tal cual
+	if ucum.SameScale(from, to) {
+		return q.value.Cmp(o.value), nil
+	}
+
 	// Una escala con desplazamiento se convierte con los racionales de la
 	// biblioteca
 	converted, err := ucum.ConvertRat(o.value.Rat(), from, to)
 	if err == nil {
 		return q.value.Mul(decimal.NewFromBigInt(converted.Denom(), 0)).Cmp(decimal.NewFromBigInt(converted.Num(), 0)), nil
 	}
-	if !ucum.NotRational(err) {
-		return 0, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, o.unit)
-	}
-	approximate, err := o.valueIn(q)
-	if err != nil {
-		return 0, err
-	}
-	return q.value.Cmp(approximate), nil
+	// Una escala sin forma racional, un logaritmo, no se ordena contra otra
+	// unidad: la pareja queda sin decidir (plan 031, D2)
+	return 0, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, o.unit)
 }
 
 // calendarLengths da los largos de dos palabras de calendario en una escala

@@ -14,6 +14,8 @@ func init() {
 // fnComparable returns true when the input quantity and the argument quantity
 // have commensurable units, that is when comparing them is meaningful:
 // 1 'cm' is comparable to 1 '[in_i]' but not to 1 's'.
+// A pair with no rational conversion, 1 '[pH]' against 1 'mol/L', is not: it
+// is undecided as two units of another dimension are (plan 031, FP-33).
 //
 // Defined in the FHIRPath 3.0.0 specification, section comparable(), as
 // Standard for Trial Use: comparable means both have values and the units are
@@ -46,7 +48,7 @@ func fnComparable(_ *eval.Context, input types.Collection, args []interface{}) (
 		return types.Collection{types.NewBoolean(false)}, nil
 	}
 
-	return types.Collection{types.NewBoolean(left.Comparable(right))}, nil
+	return types.Collection{types.NewBoolean(left.Decidable(right))}, nil
 }
 
 // unitOne reads an Integer or a Decimal as a quantity of unit '1', the

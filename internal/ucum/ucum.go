@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -244,6 +245,23 @@ var (
 // maxFactors bounds how many unit pairs Factor remembers.
 const maxFactors = 4096
 
+// pairKey es la clave de las tres cachés que comparten factors: el tipo de
+// respuesta y las dos unidades como campos, de modo que ninguna unidad de la
+// entrada, contenga lo que contenga, arme la clave de otra caché o de otro par.
+type pairKey struct {
+	kind     pairKind
+	from, to string
+}
+
+// pairKind distingue lo que se guardó para un par de unidades.
+type pairKind uint8
+
+const (
+	factorKind pairKind = iota
+	undecidableKind
+	stepKind
+)
+
 // foundFactor is what Factor found for a pair of units, and for a pair with no
 // factor, the step Step measured.
 type foundFactor struct {
@@ -258,7 +276,7 @@ type foundFactor struct {
 // and the caller converts points instead. Either answer is found once per
 // pair of units. The factor returned is shared and must not be modified.
 func Factor(from, to string) (*big.Rat, error) {
-	key := from + "\x00" + to
+	key := pairKey{kind: factorKind, from: from, to: to}
 	if found, ok := factors.Load(key); ok {
 		f := found.(foundFactor)
 		return f.factor, f.err
@@ -283,6 +301,60 @@ func Factor(from, to string) (*big.Rat, error) {
 	return factor, err
 }
 
+// Undecidable reports a pair of units whose conversion the library gives no
+// rational form, a logarithmic, tan or square-root scale against another unit
+// of its dimension: two quantities in them have no exact order, and the
+// engine leaves them undecided, as it does units of another dimension. The
+// same scale written with one trailing annotation, [pH] and [pH]{x}, is one
+// unit and is decidable. The answer is the library's own, found once per pair
+// of units and held under the bound Factor keeps.
+func Undecidable(from, to string) bool {
+	if from == to || SameScale(from, to) {
+		return false
+	}
+	key := pairKey{kind: undecidableKind, from: from, to: to}
+	if found, ok := factors.Load(key); ok {
+		return found.(foundFactor).err != nil
+	}
+	_, err := ConvertRat(big.NewRat(1, 1), from, to)
+	var verdict error
+	if NotRational(err) {
+		verdict = err
+	}
+	if factorCount.Add(1) <= maxFactors {
+		if _, loaded := factors.LoadOrStore(key, foundFactor{err: verdict}); loaded {
+			factorCount.Add(-1)
+		}
+	} else {
+		factorCount.Add(-1)
+	}
+	return verdict != nil
+}
+
+// SameScale reports two units equal once one trailing annotation is removed
+// from each: a unit ending in one {...} whose text has no braces or brackets,
+// after a unit that is not empty. An annotation carries no meaning in UCUM, so
+// [pH] and [pH]{x} are the same scale; any other annotated form is not
+// recognized.
+func SameScale(a, b string) bool {
+	return withoutAnnotation(a) == withoutAnnotation(b)
+}
+
+// withoutAnnotation removes a trailing annotation, see SameScale.
+func withoutAnnotation(unit string) string {
+	if !strings.HasSuffix(unit, "}") {
+		return unit
+	}
+	open := strings.LastIndexByte(unit, '{')
+	// Una llave sin cerrar antes de la última hace que la anotación empiece
+	// antes, B{x{y} es {x{y}, con una llave dentro: no se quita
+	if open <= 0 || strings.ContainsAny(unit[open+1:len(unit)-1], "{}[]") ||
+		!bracesClosed(unit[:open]) {
+		return unit
+	}
+	return unit[:open]
+}
+
 // errNotAffine reports a scale on which a step has no constant size, a
 // logarithm or an angle, where no unit is more granular than another.
 var errNotAffine = errors.New("ucum: the scale is not affine: a step has no size")
@@ -293,7 +365,7 @@ var errNotAffine = errors.New("ucum: the scale is not affine: a step has no size
 // of a kelvin. A scale on which steps differ, a logarithm or an angle, has no
 // step, and Step returns an error. Either answer is found once per pair.
 func Step(from, to string) (decimal.Decimal, error) {
-	key := "step\x00" + from + "\x00" + to
+	key := pairKey{kind: stepKind, from: from, to: to}
 	if found, ok := factors.Load(key); ok {
 		f := found.(foundFactor)
 		return f.step, f.err
@@ -445,4 +517,22 @@ func fromRat(r *big.Rat) (decimal.Decimal, error) {
 	// it, and without the padding, so the value presents the precision it
 	// actually carries
 	return decimals.Natural(decimal.NewFromBigRat(r, exactDigits)), nil
+}
+
+// bracesClosed dice si cada llave de una unidad cierra una abierta antes y
+// ninguna queda abierta: en B}{x el orden falla aunque las cuentas coincidan.
+func bracesClosed(unit string) bool {
+	depth := 0
+	for i := 0; i < len(unit); i++ {
+		switch unit[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }
