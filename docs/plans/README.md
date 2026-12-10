@@ -1,12 +1,26 @@
 # Resume point
 
-- **Active increment:** 030 (#242, where `WithMaxCollectionSize` applies).
-  Step 1, prior review, done 2026-12-02: `docs/plans/030-collection-size-limit.md`.
-  D1 = B (user, 2026-12-02). Measured that B as listed breaks `ele-1`,
-  `csd-1` and `que-2` on official resources and leaves an n² navigation
-  hole; the user chose B′ (floor = input size, plan §4). Step 2 plan written
-  (§5). Step 3: round 1 by an Opus reviewer (user, 2026-12-03), 12 findings,
-  11 accepted (§6). Round 2: 5 findings (2 medium), all accepted (§7). Round 3: 6 findings (2 medium, resolved in the text; §8); cap reached. User approved the plan 2026-12-03. Steps 5-7 done 2026-12-03 (Sonnet): make check green, 15 mutants killed, corpus over the >10,000-node official resources identical to main (`make corpus-growth BASE=main`). bench-corpus `document` 13% slower (node scan, 26 evaluations past the limit). Node count cached on the object (user, 2026-12-04): `document` +0.5% against main. `make check` green 2026-12-07. Code review round 1: 5 findings, all accepted (plan §10); fixes running (Sonnet). Round 2: 5 findings (2 medium: getExtensionValue unchecked, docs example), fixes running (plan §11). Round 3 converged 2026-12-07 (plan §12-§13). **Next: the user decides commit, PR and merge.**
+- **Active increment:** 031 (FP-33, comparison through logarithmic and
+  trigonometric UCUM units). Branch `fp33-log-units`. Step 1, prior review,
+  started 2026-12-07: three-engine battery over `[pH]`, `B`, `dB`, `Np`,
+  `B[W]`, `[p'diop]`, `%[slope]` (scratchpad `fp33/`). Step 1 done: `docs/plans/031-log-unit-comparison.md`;
+  JAVA-21 and JS-13 logged. D1 = C (user). Step 2 plan written (§3). Codex round 1: 4 high
+  findings remove C's numeric basis (plan §4). D2 = no comparison across a
+  non-linear unit (user); plan revised (§5). Codex round 2: 6 findings, all accepted
+  (plan §6). Codex round 3: 5 findings, resolved in
+  the text (§7); cap reached. Plan approved by the user 2026-12-10.
+  Steps 5-7 done (plan §8): tests first, implementation, battery, 14 mutations
+  (11 killed, 3 equivalent), `make check` green. Code review round 1 (plan §9): R1, R2
+  confirmed and fixed. Round 2: R3, R4 confirmed and
+  fixed. Round 3 converged (no
+  medium finding). Step 9 closed (plan §10). **Next: user's approval to commit
+  and open the PR.**
+- **Merged:** 030 (#242, collection growth bounded beyond the input) merged
+  2026-12-07 as f785427 (PR #279), after #280 (0e02aad) repinned the FHIR
+  R4, R4B and R5 FHIRPath pages, which hl7.org republished with identical
+  text. Plan and evidence: `docs/plans/030-collection-size-limit.md`
+  (adversarial and code review by an Opus reviewer, user's decision; code
+  review converged in round 3).
 - **Merged:** 029 (FP-34, no engine change) merged 2026-12-02 as 12380da
   (PR #278). Plan: `docs/plans/029-ucum-year-variants.md`.
 - **Merged:** 028 (FP-31, FP-32, FP-21, exact quantity equality and the key)

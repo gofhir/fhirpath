@@ -221,3 +221,5 @@ fmt.Printf("Value: %f, Unit: %s\n", norm.Value, norm.Code) // Value: 1.000000, U
 ```
 
 If two quantities have incompatible units (for example, `'mg'` and `'m'`), comparison returns an error rather than an incorrect result.
+
+Two units on a logarithmic, `tan` or square-root scale, such as `[pH]`, `B`, `dB` or `Np`, have no exact conversion to another unit. A pair of different units where one of them is such a scale (`1 '[pH]'` against `1 'mol/L'`, `1 'B'` against `10 'dB'`) is treated as incommensurable: `=` and the order give empty, `~` is false, `comparable()` is false, and `|` keeps both items. FHIRPath 3.0.0 lets an implementation that cannot convert return empty. The same scale written with a trailing annotation (`[pH]` and `[pH]{x}`) is one unit and compares by value, and `toQuantity()` still converts.

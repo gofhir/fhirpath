@@ -749,9 +749,10 @@ func TestQuantityEquivalenceTie(t *testing.T) {
 		"0.5 'K' ~ -272.15 'Cel'": "false",
 		"1 'L' ~ 1.04 'dm3'":      "true",
 		"1.04 'dm3' ~ 1 'L'":      "true",
-		// A logarithm has no step, and the left unit is kept as on a tie:
-		// 10 '1' is 1 'B'
-		"1 'B' ~ 10 '1'": "true",
+		// A logarithm against another unit has no rational conversion: the pair
+		// is undecided and ~ is false in both directions (plan 031, FP-33)
+		"1 'B' ~ 10 '1'": "false",
+		"10 '1' ~ 1 'B'": "false",
 		"4 '1' ~ 1 'B'":  "false",
 	} {
 		if got := evaluateScalar(t, expr, patient); got != want {

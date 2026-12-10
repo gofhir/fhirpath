@@ -2576,7 +2576,25 @@ now false.
 - **Linear units** compare through the library's exact factor.
 - **Units with an offset**, such as `Cel`, convert as rationals.
 - **Calendar durations** compare by their calendar lengths.
-- **Logarithmic units** keep the float conversion (FP-33).
+- **Logarithmic, `tan` and square-root units** (`[pH]`, `B`, `dB`, `Np`,
+  `B[W]`, `[p'diop]`, `%[slope]`, `[hp'_X]` and the like) have no rational
+  conversion, and the text leaves the order through a decreasing one
+  undefined. A pair of different units where the library reports no rational
+  form for the conversion (`ucum.NotRational`) is **undecided**, as two
+  incommensurable units are: `=`, `!=` and the order are empty, `~` is false
+  and `!~` true, `|`, `union()` and `distinct()` keep both items, `in` and
+  `contains` are false, `intersect()`, `exclude()`, `subsetOf()` and
+  `supersetOf()` take them as unequal, `sort()` errors, `min()` and `max()` are
+  empty, and `comparable()` is false (plan 031, FP-33). FHIRPath 3.0.0
+  allows it: "Implementations that do NOT support UCUM unit conversion may
+  return empty ({ }) for calculations involving quantities with different
+  units". **A known limitation:** `1 '[pH]' = 0.1 'mol/L'` is true in
+  fhirpath.js and Java (JS-13, JAVA-21 in `docs/upstream-findings.md`) and is
+  empty here, and `1 'B' = 10 'dB'` likewise. The same unit compares by value,
+  also when one side carries one trailing annotation (`[pH]` and `[pH]{x}`,
+  `B` and `B{y}`); any other annotated form, and redundant parentheses, stay a
+  pair of different units. `toQuantity()`, arithmetic in the same unit and
+  boundaries are unchanged. Battery: `difftest/batteries/log-unit-comparison`.
 - **A UCUM year or month (`a`, `mo`) against a calendar duration** is neither
   equal nor ordered. `1 'a' = 365.25 days` is empty, and `|` keeps both items,
   as in fhirpath.js. Java answers true and keeps one.
