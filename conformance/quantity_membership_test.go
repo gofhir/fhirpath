@@ -194,9 +194,10 @@ func crossPairs() []crossPair {
 
 // TestMembershipAgreesWithEqualsForEveryPair (criterio 1): las siete
 // expresiones son verdaderas exactamente donde y = x lo es, o dos Quantity más
-// allá de la cota con el mismo valor y unidad (D1). Donde = no es simétrica
-// (unidades de calendario, FP-21; un número ante una unidad diminuta, FP-30) basta
-// que coincidan con y = x o con x = y, y ninguna fila fija cuál.
+// allá de la cota con el mismo valor y unidad (D1). Desde el plan 028 (que
+// cerró FP-21, las unidades de calendario, y FP-30, un número ante una unidad
+// diminuta) = decide con valores exactos y es simétrica: y = x y x = y dan lo
+// mismo en cada par, y las siete expresiones responden esa única respuesta.
 func TestMembershipAgreesWithEqualsForEveryPair(t *testing.T) {
 	for _, mode := range membershipModes() {
 		t.Run(mode.name, func(t *testing.T) {
@@ -215,39 +216,41 @@ func TestMembershipAgreesWithEqualsForEveryPair(t *testing.T) {
 					}
 					return got == "[true]"
 				}
-				yx, xy := truth(p.y+" = "+p.x), truth(p.x+" = "+p.y)
+				// La simetría se mira en el resultado entero: [false] y [] no son
+				// la misma respuesta, aunque ninguno sea verdadero
+				raw := func(expr string) string {
+					got, err := evaluateMembership(mode.model, p.resource, expr)
+					if err != nil {
+						return "error: " + err.Error()
+					}
+					return got
+				}
+				if yxRaw, xyRaw := raw(p.y+" = "+p.x), raw(p.x+" = "+p.y); yxRaw != xyRaw {
+					failures++
+					if failures <= 20 {
+						t.Errorf("%s against %s: y = x is %s but x = y is %s, = is not symmetric", p.x, p.y, yxRaw, xyRaw)
+					}
+					continue
+				}
+				yx := truth(p.y + " = " + p.x)
 				var verdicts []bool
 				for _, expr := range membershipCalls(p.x, p.y) {
 					verdicts = append(verdicts, truth(expr))
 				}
-				allowed := []bool{yx}
-				if xy != yx {
-					allowed = append(allowed, xy)
-				}
+				want := yx
 				if p.overflow {
-					allowed = []bool{true}
+					want = true
 				}
-				if !agreesWithAny(verdicts, allowed) {
+				if slices.ContainsFunc(verdicts, func(v bool) bool { return v != want }) {
 					failures++
 					if failures <= 20 {
-						t.Errorf("%s against %s: y = x is %v, x = y is %v, overflow %v, but the seven expressions give %v", p.x, p.y, yx, xy, p.overflow, verdicts)
+						t.Errorf("%s against %s: = gives %v, overflow %v, but the seven expressions give %v", p.x, p.y, yx, p.overflow, verdicts)
 					}
 				}
 			}
 			t.Logf("%d pairs, %d failures", pairs, failures)
 		})
 	}
-}
-
-// agreesWithAny dice si todos los veredictos son iguales a alguno de los
-// permitidos.
-func agreesWithAny(verdicts, allowed []bool) bool {
-	for _, want := range allowed {
-		if !slices.ContainsFunc(verdicts, func(v bool) bool { return v != want }) {
-			return true
-		}
-	}
-	return false
 }
 
 // TestEmptyEqualsStaysEmpty (criterio 3): un = vacío no pasa a falso. El plan

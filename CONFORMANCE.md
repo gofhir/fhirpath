@@ -2555,9 +2555,10 @@ objects, `id` included (FP-28): `low = low'` was true and `low in low'` false.
 The validator answers as this engine now does, except `subsetOf()` and
 `supersetOf()` (below); fhirpath.js compares the objects under `=` too.
 
-Where `=` is not symmetric, the operations inherit it: between a number and a
-quantity of a unit of tiny scale (FP-30), an operation agrees with `=` in one
-of the two orders.
+Since plan 028 `=` is symmetric between a number and a quantity, whatever the
+scale of the unit (FP-30): both orders decide on exact values, so
+`(0 '10*35') = 1` and `1 = (0 '10*35')` are both false, and the operations
+agree with it in both orders.
 
 ### Quantities compare on exact values
 
@@ -2565,9 +2566,10 @@ Measured in fhirpath.js 5.2.0 and the HL7 validator 6.10.2; battery
 `difftest/batteries/quantity-exact-equality` (plan 028).
 
 `=` and the order between quantities in different units decide on the exact
-values, with no rounding of the conversion. This follows FHIRPath 3.0.0
-Quantity Equality, which converts "using the most granular unit of either
-input". Up to 1.16.8 the right operand was converted into the left one's unit
+values, with no rounding of the conversion. This follows Quantity Equality:
+FHIRPath 2.0.0 compares "using the most granular unit of either input", and
+3.0.0 lets "Any commensurable target unit" be chosen, since the answer must
+not depend on it. Up to 1.16.8 the right operand was converted into the left one's unit
 and rounded to 34 places, so the answer could depend on the direction:
 `0.0416666666666666666666666666666667 'd' = 1 'h'` was true and the reverse
 false (FP-32), and so for years against months (FP-21). Both directions are

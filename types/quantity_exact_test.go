@@ -16,7 +16,7 @@ const (
 	// citeGranular es la regla del texto: dos cantidades se comparan en la unidad
 	// más granular de las dos y luego como decimales, de modo que ninguna respuesta
 	// depende del orden de los operandos.
-	citeGranular = `FHIRPath 3.0.0 Quantity Equality: "The comparison will be made using the most granular unit of either input"; "Once the units are the same, the values can be compared using simple decimal comparison, ignoring trailing zeroes"`
+	citeGranular = `FHIRPath 2.0.0 Quantity Equality: "The comparison will be made using the most granular unit of either input"; 3.0.0: "Any commensurable target unit may be chosen"; "Once the units are the same, the values can be compared using simple decimal comparison, ignoring trailing zeroes"`
 	// citeJava es la medición del plan 028 §1.
 	citeJava = "Java (HL7 validator 6.10.2) measured, plan 028 §1"
 	// citeBoth029 cita la medición de plan 029: fhirpath.js y Java coinciden
