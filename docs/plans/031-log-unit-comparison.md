@@ -432,3 +432,71 @@ concurrency.
 - Mutations: 17, 15 killed, 2 equivalent (§8, §9).
 - Pending, with the user's approval only: the HL7 observation (§5); commit,
   PR and merge.
+
+## 11. Draft HL7 observation (Jira, FHIRPath; not published)
+
+Quotes checked against the pinned FHIRPath 3.0.0 text
+(`conformance/testdata/spec-cases/SPEC_SOURCES`, HL7/FHIRPath@c95ad83,
+`input/pages/index.md`). To be filed by the user at jira.hl7.org, only with
+the user's approval.
+
+**Summary.** Quantity comparison across a non-linear UCUM unit depends on the
+target unit; the text says the choice does not matter.
+
+**Specification sections.** Quantity Equality; Comparison (STU paragraph);
+Unit conversions.
+
+**Text in question.**
+
+- Quantity Equality: "When the units are different the quantity values must
+  be converted to the same unit, or a common unit before comparison. Any
+  commensurable target unit may be chosen, since trailing zeroes after the
+  decimal point are ignored when comparing the resulting decimal values".
+- Comparison: "When quantity units are different the quantities must be
+  converted to the same unit, or a common unit before comparison." and "Once
+  the units are the same, the values can be compared using simple decimal
+  comparison".
+
+**Problem.** Both passages assume that the target unit does not change the
+result. That holds when the conversion is a multiplication (`'cm'`, `'m'`) or
+an increasing function, but UCUM also defines units whose conversion is a
+decreasing function, such as `[pH]` (−log10 of the molar concentration) and
+the homeopathic potencies (`[hp'_X]`…). Through a decreasing function the
+order of the values is reversed, so the answer depends on which operand is
+converted:
+
+| Expression | Convert the right operand to the left unit | Convert the left operand to the right unit |
+|---|---|---|
+| `1 '[pH]' > 0.05 'mol/L'` | 0.05 mol/L = 1.30 pH: **false** | 1 pH = 0.1 mol/L: **true** |
+| `0.05 'mol/L' < 1 '[pH]'` | 1 pH = 0.1 mol/L: **true** | 0.05 mol/L = 1.30 pH: **false** |
+
+The logarithmic (`B`, `Np`, `B[W]`, `dB`…), tangent (`%[slope]`) and
+square-root scales have the same issue in a weaker form: their conversion is
+not a multiplication, so it is done in floating point, and equality depends on
+rounding (`1 '[pH]' = 0.1 'mol/L'` gives false when 0.1 mol/L converts to
+0.9999999999999998 pH).
+
+**Implementations differ.** Measured on R4 and R5 over 240 expressions:
+
+- fhirpath.js 5.2.0 converts one operand and shows the asymmetry above:
+  `1 '[pH]' > 1 'mol/L'` and `1 'mol/L' > 1 '[pH]'` are both true.
+- The HL7 Java validator 6.10.2 treats these units as linear factors:
+  `1 '[pH]' = 1 'mol/L'` and `1 'B' = 1 'Np'` are true.
+- A third implementation returns empty for any comparison between two
+  different units when either conversion is non-linear, relying on "Implementations that do NOT
+  support UCUM unit conversion may return empty ({ }) for calculations
+  involving quantities with different units".
+
+**Proposed resolution.** Add to Quantity Equality, Comparison and
+Equivalence:
+
+> When the conversion between the two units is not linear (UCUM units defined
+> through a function, such as `[pH]`, `B`, `Np` or `%[slope]`), the result of
+> comparing quantities in different units is not defined by this
+> specification, and implementations SHALL return empty (`{ }`). Quantities
+> in the same unit compare by their values.
+
+An alternative is to define the comparison through the UCUM canonical
+(base) unit, which fixes the direction, and to say how to handle the
+floating-point rounding of the non-linear functions; this would need
+implementations to share a rule for rounding.

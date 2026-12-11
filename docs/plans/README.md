@@ -1,20 +1,15 @@
 # Resume point
 
-- **Active increment:** 031 (FP-33, comparison through logarithmic and
-  trigonometric UCUM units). Branch `fp33-log-units`. Step 1, prior review,
-  started 2026-12-07: three-engine battery over `[pH]`, `B`, `dB`, `Np`,
-  `B[W]`, `[p'diop]`, `%[slope]` (scratchpad `fp33/`). Step 1 done: `docs/plans/031-log-unit-comparison.md`;
-  JAVA-21 and JS-13 logged. D1 = C (user). Step 2 plan written (§3). Codex round 1: 4 high
-  findings remove C's numeric basis (plan §4). D2 = no comparison across a
-  non-linear unit (user); plan revised (§5). Codex round 2: 6 findings, all accepted
-  (plan §6). Codex round 3: 5 findings, resolved in
-  the text (§7); cap reached. Plan approved by the user 2026-12-10.
-  Steps 5-7 done (plan §8): tests first, implementation, battery, 14 mutations
-  (11 killed, 3 equivalent), `make check` green. Code review round 1 (plan §9): R1, R2
-  confirmed and fixed. Round 2: R3, R4 confirmed and
-  fixed. Round 3 converged (no
-  medium finding). Step 9 closed (plan §10). **Next: user's approval to commit
-  and open the PR.**
+- **Active increment:** 032 (close FP-30, fixed by 028), branch
+  `fp30-number-quantity-symmetry`. Step 1 done: `docs/plans/032-number-quantity-symmetry.md`
+  (8,960-pair sweep, 0 asymmetric). Plan written (§2), no production code.
+  Plan approved 2026-12-10 (abbreviated process). Tests, mutation and
+  Codex review done, converged (plan §3-§4). **Next: user's approval to commit
+  and open the PR.** Pending the user's decision: the HL7
+  observation (031 §11), #248 (close with the explanation), #249 (leave open).
+- **Merged:** 031 (FP-33, quantities across a non-rational UCUM unit left
+  undecided) merged 2026-12-10 as 8c3bda7 (PR #281); record in
+  `docs/plans/031-log-unit-comparison.md` §8-§10.
 - **Merged:** 030 (#242, collection growth bounded beyond the input) merged
   2026-12-07 as f785427 (PR #279), after #280 (0e02aad) repinned the FHIR
   R4, R4B and R5 FHIRPath pages, which hl7.org republished with identical

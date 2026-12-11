@@ -8,14 +8,15 @@ import (
 
 // Plan 028 (FP-32, FP-31) a nivel de expresión, sobre R4, R4B, R5 y sin modelo.
 // Los valores esperados salen de las respuestas medidas de Java (validador HL7
-// 6.10.2, plan 028 §1) y del texto de FHIRPath 3.0.0 "Quantity Equality": la
+// 6.10.2, plan 028 §1) y del texto de "Quantity Equality": en FHIRPath 2.0.0 la
 // comparación se hace "using the most granular unit of either input" y luego
-// por decimales, así que ninguna respuesta depende del orden de los operandos.
+// por decimales; en 3.0.0 "Any commensurable target unit may be chosen". Así
+// que ninguna respuesta depende del orden de los operandos.
 // Ninguno sale de correr este motor.
 
 const (
 	exactJava = "Java (HL7 validator 6.10.2) measured, plan 028 §1"
-	exactText = `FHIRPath 3.0.0 Quantity Equality: "The comparison will be made using the most granular unit of either input"`
+	exactText = `FHIRPath 2.0.0 Quantity Equality: "The comparison will be made using the most granular unit of either input"; 3.0.0: "Any commensurable target unit may be chosen"`
 	p37       = "0.0100000000000000000000000000000000001"
 	h34       = "0.0416666666666666666666666666666667"
 )
