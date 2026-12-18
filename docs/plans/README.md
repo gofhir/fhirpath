@@ -1,12 +1,14 @@
 # Resume point
 
-- **Active increment:** 032 (close FP-30, fixed by 028), branch
-  `fp30-number-quantity-symmetry`. Step 1 done: `docs/plans/032-number-quantity-symmetry.md`
-  (8,960-pair sweep, 0 asymmetric). Plan written (§2), no production code.
-  Plan approved 2026-12-10 (abbreviated process). Tests, mutation and
-  Codex review done, converged (plan §3-§4). **Next: user's approval to commit
-  and open the PR.** Pending the user's decision: the HL7
-  observation (031 §11), #248 (close with the explanation), #249 (leave open).
+- **Active increment:** 033 (FP-29, the Quantity types checked against the
+  specification), branch `fp29-quantity-types-from-spec`, uncommitted. Tests,
+  mutations and three Codex rounds done (plan §3-§6). Round 3's finding
+  (MetadataResource, CanonicalResource) fixed with option 1, the user's choice
+  of 2026-12-18, and verified by mutation (no fourth round). `make check`
+  green. **Next: the user's approval to commit and open the PR.** Pending the
+  user's decision: the HL7 observation (031 §11), #248, #249.
+- **Merged:** 032 (FP-30 pinned, fixed by 028) merged 2026-12-10 as 494d271
+  (PR #282). Plan: `docs/plans/032-number-quantity-symmetry.md`.
 - **Merged:** 031 (FP-33, quantities across a non-rational UCUM unit left
   undecided) merged 2026-12-10 as 8c3bda7 (PR #281); record in
   `docs/plans/031-log-unit-comparison.md` §8-§10.

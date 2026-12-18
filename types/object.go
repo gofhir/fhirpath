@@ -3294,6 +3294,11 @@ func (o *ObjectValue) quantityOf(val decimal.Decimal) (Quantity, bool) {
 // the types that profile it. Without a model an object is a Quantity when it
 // has a numeric value beside a unit, a code or a system, see quantityType, and
 // one with a numeric value alone is of no known type.
+//
+// La lista se escribe a mano porque types no tiene modelo y
+// NewObjectValueWithType es público; corpusdiff/TestQuantityTypesAreTheSpecifications
+// y conformance/TestQuantityTypesFollowTheModels la atan a los paquetes core
+// (excepción a la regla 5 en CONFORMANCE.md, FP-29).
 var quantityTypes = map[string]bool{
 	"Quantity": true, "SimpleQuantity": true, "MoneyQuantity": true,
 	"Age": true, "Distance": true, "Duration": true, "Count": true,
