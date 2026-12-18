@@ -2126,6 +2126,25 @@ any difference, a row more or fewer; with `SPEC_SOURCES_REQUIRED` set, as in
 CI's pinned-source step, a missing text, anchor or header fails too. sid
 reaches no model, so that test alone covers it.
 
+**A rule-5 exception.** `quantityTypes` (`types/object.go`) names Quantity and
+the six types that derive from it (Age, Count, Distance, Duration,
+SimpleQuantity, MoneyQuantity) by hand, and is not read from a model. The
+`types` package holds no model, and the public `NewObjectValueWithType` works
+without one. The list is tied to the specification by tests instead:
+`TestQuantityTypesAreTheSpecifications` (`corpusdiff`) derives the set from
+the `baseDefinition` chain of the pinned R4, R4B and R5 core packages and
+requires `AsQuantity` and the model's `IsSubtype` to agree with it for every
+type in the package (resources, primitives, complex types and profiles), and
+`TestQuantityTypesFollowTheModels` (`conformance`, run by CI) walks the types
+each of the three models declares (from the resources, through their elements,
+the choice types and the ancestry up to Element or Base, plus the abstract
+types no element or ancestry chain reaches, MetadataResource and
+CanonicalResource, and the quantity profiles) and requires the same
+agreement. The models expose no list of all their types, so the walk is a
+best reach; `TestQuantityTypesAreTheSpecifications` is the exhaustive check
+over every type in the pinned packages, run locally, not in CI (FP-29, plan
+033).
+
 **Without a model**, a plain element read from the resource is a FHIR
 primitive that carries the System type its JSON gives it, and is answered by
 that name: `birthDate.ofType(System.Date)` keeps it, `ofType(System.DateTime)`
