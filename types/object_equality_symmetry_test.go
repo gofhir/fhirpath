@@ -254,7 +254,8 @@ func TestObjectEqualityCases(t *testing.T) {
 
 // TestObjectEqualityKeepsTheDirectionsOfItsChildren fija los sentidos que los
 // objetos heredan de la comparación de sus hijos, que el 023 no
-// cambia: el desempate de cantidades que manda el texto, FP-21, FP-25 y FP-26.
+// cambia: el desempate de cantidades que manda el texto, FP-21 y FP-26 (FP-25 lo
+// cerró el 034: un número y un Quantity anidados equivalen en los dos sentidos).
 func TestObjectEqualityKeepsTheDirectionsOfItsChildren(t *testing.T) {
 	// "If the conversion factors are 1 (the units are equal), then choose the
 	// unit of the operator's left argument"
@@ -262,10 +263,10 @@ func TestObjectEqualityKeepsTheDirectionsOfItsChildren(t *testing.T) {
 	if !celsius.Equivalent(kelvin) || kelvin.Equivalent(celsius) {
 		t.Errorf("1.5 Cel ~ 274.6 K is %v and the reverse %v, want true and false", celsius.Equivalent(kelvin), kelvin.Equivalent(celsius))
 	}
-	// FP-25
+	// FP-25, cerrado por el 034: un número es una cantidad de unidad '1' en los dos órdenes
 	number, quantity := object(`{"q":1}`), object(`{"q":{"value":1,"code":"1"}}`)
-	if !number.Equivalent(quantity) || quantity.Equivalent(number) {
-		t.Errorf("{q:1} ~ {q:quantity} is %v and the reverse %v, want true and false", number.Equivalent(quantity), quantity.Equivalent(number))
+	if !number.Equivalent(quantity) || !quantity.Equivalent(number) {
+		t.Errorf("{q:1} ~ {q:quantity} is %v and the reverse %v, want true and true", number.Equivalent(quantity), quantity.Equivalent(number))
 	}
 	// FP-21, closed by 028: = compares the exact values, so a rounded twelfth of
 	// a year is not a month in either direction
