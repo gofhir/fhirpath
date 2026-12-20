@@ -1,12 +1,27 @@
 # Resume point
 
-- **Active increment:** 033 (FP-29, the Quantity types checked against the
-  specification), branch `fp29-quantity-types-from-spec`, uncommitted. Tests,
-  mutations and three Codex rounds done (plan §3-§6). Round 3's finding
-  (MetadataResource, CanonicalResource) fixed with option 1, the user's choice
-  of 2026-12-18, and verified by mutation (no fourth round). `make check`
-  green. **Next: the user's approval to commit and open the PR.** Pending the
-  user's decision: the HL7 observation (031 §11), #248, #249.
+- **Active increment:** 034 (FP-24, FP-25: a nested FHIR Quantity is
+  equivalent the same way in every position and order, without a model),
+  branch `fp24-fp25-modelless-quantity-equivalence`. Step 1 and plan done:
+  `docs/plans/034-modelless-nested-quantity-equivalence.md`. FP-26 found fixed
+  by 031. Plan approved 2026-12-18 (abbreviated process). Implemented (Sonnet):
+  tests failed before the fix, M1-M4 killed, `make check` green (plan §3).
+  Code review round 1 (Codex): H1 escaped-key
+  regression accepted, H2 greedy pairing and H3 Cel/K tie rejected as documented
+  limits, H4 test gaps accepted. Round-1 fixes applied (M1-M8 killed, `make check`
+  green). Round 2 (Codex): three mediums accepted (escaped
+  `"value"` key in Quantity recognition, oracle precision, cross-unit
+  mutants) plus three lows. Round-2 fixes applied (M8 claimed equivalent).
+  Round 3 (Codex) did not converge: three mediums
+  (backslash prefilter cost, M8 distinguishable via 0 g vs 1e-1001 g, escaped
+  `unit` cross-unit row missing). The user decided 2026-12-19: apply the three
+  fixes, verified by me, no fourth round. Applied and verified 2026-12-19: M1-M12 killed
+  (M8, M12 re-run independently), benchmark 156 allocs/op as before the
+  backslash prefilter, `make check` green. Commit, PR and merge approved 2026-12-20. Pending the user's
+  decision: the HL7 observation (031 §11), #248, #249.
+- **Merged:** 033 (FP-29, the Quantity types tied to the specification)
+  merged 2026-12-18 as dd8f7a4 (PR #284). Plan:
+  `docs/plans/033-quantity-types-from-spec.md`.
 - **Merged:** 032 (FP-30 pinned, fixed by 028) merged 2026-12-10 as 494d271
   (PR #282). Plan: `docs/plans/032-number-quantity-symmetry.md`.
 - **Merged:** 031 (FP-33, quantities across a non-rational UCUM unit left

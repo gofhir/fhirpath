@@ -1121,12 +1121,21 @@ func (o *ObjectValue) Equivalent(other Value) bool {
 	return equivalentJSON(o.data, ov.data)
 }
 
+// mayHoldQuantity es el filtro barato antes de leer un objeto como cantidad: un
+// objeto sin la clave "value" escrita tal cual y sin el escape de una de sus
+// letras no puede tener un value, porque una clave puede escribirse con un
+// escape (RFC 8259: "\u0076alue" es "value"). Una comilla escapada de un texto
+// narrativo no cuenta: ver hasValueLetterEscape.
+func mayHoldQuantity(data []byte) bool {
+	return bytes.Contains(data, []byte(`"value"`)) || hasValueLetterEscape(data)
+}
+
 // typedQuantity is the System.Quantity of an object whose type is Quantity or
 // one of its profiles, as a model gives it or its unit, code or system tells
 // it. An object of no known type is not one here: nested in a complex value,
 // an adjudication would compare by its value alone.
 func (o *ObjectValue) typedQuantity() (Quantity, bool) {
-	if !bytes.Contains(o.data, []byte(`"value"`)) || !quantityTypes[o.Type()] {
+	if !mayHoldQuantity(o.data) || !quantityTypes[o.Type()] {
 		return Quantity{}, false
 	}
 	q, ok, err := o.AsQuantity()

@@ -385,15 +385,7 @@ func pairInAnyOrder(l, r []childValue) bool {
 			if used[j] {
 				continue
 			}
-			var same bool
-			if item.dataType == jsonparser.Object && candidate.dataType == jsonparser.Object {
-				lo, lok := objectAt(leftObjects, i, item.data)
-				ro, rok := objectAt(rightObjects, j, candidate.data)
-				same = lok && rok && equivalentObjects(lo, ro)
-			} else {
-				same = valuesEquivalent(item, candidate)
-			}
-			if same {
+			if itemsEquivalent(item, candidate, leftObjects, rightObjects, i, j) {
 				used[j], matched = true, true
 				break
 			}
@@ -403,6 +395,34 @@ func pairInAnyOrder(l, r []childValue) bool {
 		}
 	}
 	return true
+}
+
+// itemsEquivalent compara los ítems de las posiciones i y j de dos hijos que
+// se repiten. Dos objetos que son Quantity se comparan como cantidades, igual
+// que un hijo suelto (FP-24); cualquier otro par de objetos se compara hijo a
+// hijo, leyendo cada uno una sola vez en su lugar de leftObjects o
+// rightObjects.
+func itemsEquivalent(item, candidate childValue, leftObjects, rightObjects []*jsonObject, i, j int) bool {
+	if item.dataType != jsonparser.Object || candidate.dataType != jsonparser.Object {
+		return valuesEquivalent(item, candidate)
+	}
+	if lq, rq, ok := quantityItems(item, candidate); ok {
+		return lq.Equivalent(rq)
+	}
+	lo, lok := objectAt(leftObjects, i, item.data)
+	ro, rok := objectAt(rightObjects, j, candidate.data)
+	return lok && rok && equivalentObjects(lo, ro)
+}
+
+// quantityItems lee dos objetos como las Quantity que son por su tipo; ok es
+// false salvo que ambos lo sean.
+func quantityItems(left, right childValue) (lq, rq Quantity, ok bool) {
+	if !mayHoldQuantity(left.data) || !mayHoldQuantity(right.data) {
+		return Quantity{}, Quantity{}, false
+	}
+	l, lok := nestedQuantity(jsonValue(left.data, jsonparser.Object, false)).(Quantity)
+	r, rok := nestedQuantity(jsonValue(right.data, jsonparser.Object, false)).(Quantity)
+	return l, r, lok && rok
 }
 
 // objectAt returns the object at a place, read the first time it is asked
@@ -541,10 +561,45 @@ func childValues(child jsonChild) ([]childValue, bool) {
 	return values, err == nil
 }
 
-// valueEquivalent compares two values read from JSON; a value that does not
-// read is equivalent to nothing.
+// valueEquivalent compara dos valores leídos del JSON; un valor que no se lee
+// no equivale a nada. Un valor anidado se lee de una sola manera, pregunte el
+// lado que pregunte: dos objetos se comparan como ObjectValue.Equivalent, como
+// cantidades solo si los dos lo son; un objeto contra un valor que no lo es,
+// como cantidad si lo es y si no no equivalen, así que un número nunca llega a
+// Integer.Equal con un objeto (FP-25).
 func valueEquivalent(left, right Value) bool {
-	return left != nil && right != nil && left.Equivalent(right)
+	if left == nil || right == nil {
+		return false
+	}
+	_, leftObject := left.(*ObjectValue)
+	_, rightObject := right.(*ObjectValue)
+	if leftObject && rightObject {
+		// Dos objetos se comparan como ObjectValue.Equivalent: como cantidades
+		// solo si los dos lo son, si no hijo por hijo
+		return left.Equivalent(right)
+	}
+	if leftObject || rightObject {
+		// Un objeto contra un valor que no lo es: solo equivalen si el objeto es
+		// una cantidad
+		left, right = nestedQuantity(left), nestedQuantity(right)
+		_, leftObject = left.(*ObjectValue)
+		_, rightObject = right.(*ObjectValue)
+		if leftObject || rightObject {
+			return false
+		}
+	}
+	return left.Equivalent(right)
+}
+
+// nestedQuantity lee un objeto que es Quantity por su tipo como la Quantity
+// que es, y devuelve cualquier otro valor tal cual.
+func nestedQuantity(value Value) Value {
+	if object, ok := value.(*ObjectValue); ok {
+		if q, ok := object.typedQuantity(); ok {
+			return q
+		}
+	}
+	return value
 }
 
 // equalJSON compares two JSON objects as = does: "For complex types,
