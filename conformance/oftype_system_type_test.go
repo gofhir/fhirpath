@@ -519,7 +519,8 @@ func TestOfTypeSystemTypeUnchangedAnswers(t *testing.T) {
 			{patient, "Patient.gender.getValue().ofType(System.String).count()", "[Integer 1]"},
 			{patient, "Patient.gender.getValue().ofType(code).count()", "[Integer 0]"},
 			{doc, "Observation.value.ofType(Quantity).count()", "[Integer 1]"},
-			{doc, "Observation.value.ofType(System.Quantity).count()", "[Integer 1]"},
+			// plan 037 (FP-35): un Quantity FHIR no es un valor System.Quantity
+			{doc, "Observation.value.ofType(System.Quantity).count()", "[Integer 0]"},
 			{doc, "Observation.value.ofType(System.String).count()", "[Integer 0]"},
 			{doc, "1 'mg'.ofType(System.Quantity).count()", "[Integer 1]"},
 			{doc, "Observation.interpretation.ofType(CodeableConcept).count()", "[Integer 1]"},

@@ -116,6 +116,9 @@ func checkQuantityPlace(t *testing.T, doc *fhirpath.Document, model fhirpath.Mod
 		{"(%s).is(FHIR.Quantity)", "[true]"},
 		{"(%s).is(Quantity)", "[true]"},
 		{"(%s).as(Quantity).count()", "[1]"},
+		// plan 037 (FP-35): ofType(System.Quantity) no conserva ningún ítem FHIR
+		{"(%s).ofType(System.Quantity).count()", "[0]"},
+		{"(%s).ofType(FHIR.Quantity).count()", "[1]"},
 	} {
 		expr := fmt.Sprintf(c.expr, path)
 		if got := evaluate(expr); got != c.want {

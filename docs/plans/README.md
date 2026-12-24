@@ -1,14 +1,20 @@
 # Resume point
 
-- **Active increment:** 036 (FP-16, a FHIR Quantity is no System.Quantity to
-  is()/as(), nor a System quantity a FHIR.Quantity), branch
-  `fp16-quantity-system-type`. Step 1 and plan written 2026-12-23:
-  `docs/plans/036-quantity-system-type.md`; evidence battery
-  `difftest/batteries/quantity-type-operators` (132 cases). Adversarial plan rounds 1-3 (Codex): A1-A8 and B1-B6 accepted
-  and applied; round 3 did not converge on two mediums (C1, C2, plan §3c,
-  each with a proposed fix). Plan approved 2026-12-24 with C1/C2 applied (no fourth
-  round). Tests and implementation done (Sonnet), M1-M10 killed, `make check` green, battery re-run (plan §4). Code review round 1 (Codex): findings 1, 3, 4, 5 accepted and fixed, 2 and 6 rejected (plan §4); M1-M12 killed (M11 re-run independently), `make check` green. Round 2 (Codex): three T2 findings accepted and fixed (navigation from the root, no size cap, `_x` keys); M1-M14 killed (M13 re-run independently), `make check` green. Round 3 (Codex) converged 2026-12-24: no medium-or-higher finding. **Next: the user's approval for commit, PR and merge.** Pending the user's decision: the HL7 observation (031
-  §11), #248, #249.
+- **Active increment:** 037 (FP-35, `ofType(System.Quantity)` keeps no FHIR
+  item, as the R6 build clarifies: FHIR-53948), branch
+  `fp35-oftype-system-quantity`. Plan rewritten 2026-12-24 after the user's
+  decision (the text decides where explicit; the current build is read before
+  deciding or reporting): `docs/plans/037-oftype-system-quantity.md`. Round 1
+  on the first draft led to the R6 finding; rounds 2-3 on the rewrite: round 3
+  did not converge (G1-G5, plan §3c, each with a fix). Plan approved
+  2026-12-24 with G1-G5 applied. Implemented (Sonnet): N1-N9 killed (N1 re-run independently), battery re-run, `make check` green (plan §4). Code review round 1 (Codex): five findings accepted and fixed; N1-N12 killed (N11a re-run independently), `make check` green. Round 2: one medium (registry ordering test) fixed and verified with two mutants. Round 3 (Codex) converged 2026-12-24. **Next: the user's approval for commit, PR and merge.** Follow-ups: 017 review against the R6 clarification (own
+  increment); FHIR-53950 (calendar-units system in the Quantity mapping, own
+  increment). Pending the user's decision: the HL7 observation (031 §11), #248,
+  #249.
+- **Merged:** 036 (FP-16, FHIR and System Quantities kept apart in is() and
+  as()) merged 2026-12-24 as e472eba (PR #287). Plan:
+  `docs/plans/036-quantity-system-type.md` (plan: three adversarial rounds,
+  the third closed by the user's decision; code review converged in round 3).
 - **Merged:** 035 (FP-18, the hand-written abstract resource types tied to the
   specification) merged 2026-12-23 as 041d70c (PR #286). Plan:
   `docs/plans/035-abstract-resource-types-from-spec.md` (code review: three

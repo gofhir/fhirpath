@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -110,4 +111,52 @@ func TestAnExpressionStartingWithAMinusIsNoOption(t *testing.T) {
 		}
 	}
 	t.Fatal("no -fhirpath argument")
+}
+
+// main corre como el binario de prueba cuando esta variable está puesta, para
+// probar el manejo de las banderas como lo encuentra un usuario.
+const asMainEnv = "DIFFTEST_RUN_AS_MAIN"
+
+func TestMainForBatteryFlags(t *testing.T) {
+	if os.Getenv(asMainEnv) == "" {
+		t.Skip("run by TestABatteryRefusesModelFalse")
+	}
+	args := strings.Fields(os.Getenv(asMainEnv))
+	os.Args = append([]string{"difftest"}, args...)
+	main()
+}
+
+// Una batería no tiene modo sin modelo: cada fila se lee con el modelo de su
+// versión. -model=false se rechaza con un error, en vez de ignorarse y
+// informar la corrida como si se hubiera medido sin modelos (plan 037, E8).
+func TestABatteryRefusesModelFalse(t *testing.T) {
+	if err := checkBatteryFlags(false); err == nil || !strings.Contains(err.Error(), "-model=false") {
+		t.Errorf("checkBatteryFlags(false): %v, want -model=false refused", err)
+	}
+	if err := checkBatteryFlags(true); err != nil {
+		t.Errorf("checkBatteryFlags(true): %v, want none", err)
+	}
+
+	// como lo encuentra un usuario: la línea de comandos, que debe salir con
+	// error antes de leer la batería
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMainForBatteryFlags$")
+	cmd.Env = append(os.Environ(), asMainEnv+"=-battery /nonexistent.tsv -model=false")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("-battery -model=false exited zero: %s", out)
+	}
+	if !strings.Contains(string(out), "-model=false does not apply to -battery") {
+		t.Errorf("-battery -model=false: output %q, want the refusal", out)
+	}
+	// la misma línea sin la bandera falla por otra razón (el archivo que falta),
+	// lo que muestra que el rechazo es de la bandera y no de la ruta
+	cmd = exec.Command(os.Args[0], "-test.run=^TestMainForBatteryFlags$")
+	cmd.Env = append(os.Environ(), asMainEnv+"=-battery /nonexistent.tsv")
+	out, err = cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("-battery of a missing file exited zero: %s", out)
+	}
+	if !strings.Contains(string(out), "/nonexistent.tsv") || strings.Contains(string(out), "-model=false") {
+		t.Errorf("-battery without -model=false: output %q, want the missing battery's path and no mention of the flag", out)
+	}
 }

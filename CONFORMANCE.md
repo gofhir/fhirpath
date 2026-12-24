@@ -2249,12 +2249,9 @@ answer.
   type of the FHIR namespace: `is(FHIR.Quantity)`, `is FHIR.Quantity`,
   `as(FHIR.Quantity)`, `as FHIR.Quantity` and `ofType(FHIR.Quantity)` answer false
   or empty, as `'abc'` is no `FHIR.string`. This one reaches `ofType()`.
-- **D3.** `ofType(System.Quantity)` is left as it was, because no text decides it:
-  it keeps a Quantity, with a UCUM code or in a local unit, and drops an Age and,
-  with a model, a Duration. Without a model it depends on the route:
-  `Condition.onset` over an `onsetAge` keeps the type `Age` and is dropped, while
-  `expectedSupplyDuration` with the same JSON is inferred `Quantity` and kept.
-  Logged as FP-35 and pinned by `TestOfTypeSystemQuantityIsKnownState`.
+- **D3.** `ofType(System.Quantity)` was left as it was by this plan, with no text
+  to decide it, and logged as FP-35. Plan 037 decided it:
+  [ofType(System.Quantity) keeps no FHIR item](#oftypesystemquantity-keeps-no-fhir-item).
 - **D4.** Only names written with an explicit `System.` or `FHIR.` qualifier
   change. The unqualified `Quantity`, `Any`, `System.Any` (every item) and
   `System.quantity`, which both references reject with an error and this engine
@@ -2262,10 +2259,66 @@ answer.
 
 The rule is one of namespaces, a complex FHIR item against `System.` and a
 System value against `FHIR.`, and writes no type name. Where the references part
-(the function form `.is(System.Quantity)` true in Java, `ofType(System.Quantity)`
-empty in Java and kept in fhirpath.js) the rows are under
+(the function form `.is(System.Quantity)` true in Java) the rows are under
 [Measured, and not followed](#measured-and-not-followed). The decision is
 recorded in `docs/plans/036-quantity-system-type.md`.
+
+## ofType(System.Quantity) keeps no FHIR item
+
+`ofType(System.Quantity)` over a FHIR Quantity, or an Age, Duration, Distance,
+Count, SimpleQuantity or MoneyQuantity, whatever its units, is empty, in R4,
+R4B, R5 and without a model. A System quantity (a literal, a computed value,
+`toQuantity()`) is kept. `ofType(Quantity)`, `ofType(FHIR.Quantity)` and
+`ofType(System.Any)` are as they were.
+
+**The text.** What the R6 build states explicitly is two things. The
+conversion of a FHIR value to a System type applies "when the function or
+operator requires a system primitive type" (the Quantity row of the table reads
+`FHIR.Quantity` to `System.Quantity (see below)`), and, for primitives only, the
+sentence "ofType() does not have such restrictions - both of the following are
+valid" now carries annotated examples: `Patient.name.given.ofType(FHIR.string)`
+returns the given names "as they are fhir strings", and
+`Patient.name.given.ofType(System.String)` is `{}`, "as these are not
+System.String values". The build is `fhir-r6-build` in `SPEC_SOURCES` (`HL7/fhir`
+`source/fhirpath.html` at `842b5d9296e9b1eeda2a728795ac50099cd3f62f`); the
+clarification is FHIR-53948, "Clarification in Using FHIR Types in Expressions"
+(commit `30103d30072e`, 2026-11-12, the examples annotated in `f9c7a1c1ab3a`,
+2026-11-13). The build does not state the Quantity case. That a type filter
+requires no System type, so that no conversion applies to a FHIR Quantity under
+`ofType(System.Quantity)`, is inferred from the narrowed clause: the chosen
+reading, below. The build still says `Patient.id is System.String`, which this
+engine answers as it does. The build is not published, and its change log is
+against 6.0.0-ballot5, so it says nothing of R4, R4B or R5.
+
+**A reading choice, not an HL7 ruling, for R4, R4B and R5.** The sentence is the
+one plan 018 read as "valid" meaning "raises no error" (its reading 3), with both
+references, for `as()`. The R6 editors wrote down that reading; the HL7 Java
+engine already answers so for a FHIR Quantity (JAVA-17's pattern). This engine
+follows it in every version, so that `is`, `as` and `ofType` give one answer to
+one question (`Observation.value is System.Quantity` is already false, plan 036).
+The rule is one of namespaces, as plan 036's D1, and writes no type name: a FHIR
+complex item is no System type, so only an explicit `System.` name drops it.
+
+**The rule for deciding.** The text decides where it is explicit, even against
+two agreeing references; the references decide only where the text is silent or
+ambiguous; and the current build of the specification is checked before deciding
+or reporting. (The rewrite of rule 1 to say so is its own increment.)
+
+**A deliberate inconsistency (E7).** Plan 017 keeps a FHIR primitive under
+`ofType(System.X)`: `Patient.name.given.ofType(System.String)` is the given
+names, while the R6 build says it is empty. Reversing 017 is a decision already
+recorded and goes to its own increment; until then `given.ofType(System.String)`
+keeps its FHIR items and `value.ofType(System.Quantity)` is empty, in every
+mode, and a test pins both (`TestOfTypeSystemQuantityLeaves017Alone`). JAVA-17
+stays, annotated, and is withdrawn when 017 is reviewed.
+
+**Not in this plan.** FHIR-53950 (the Quantity mapping needs "a valid code" and
+the UCUM system or the FHIRPath calendar system) affects `=`, and is its own
+increment.
+
+fhirpath.js 5.2.0 keeps a FHIR Quantity here (JS-14); the row is under
+[Measured, and not followed](#measured-and-not-followed). The decision is
+recorded in `docs/plans/037-oftype-system-quantity.md`.
 
 ## Integer is 64 bits here, and there is no Long
 
@@ -2838,8 +2891,7 @@ any other jar unless run with `-java-unpinned`, whose answers are marked
 | `timeOfDay()`, `yearOf()` and the other component functions, `duration()`, `difference()`, `sum()`, `avg()`, `min()`, `max()`, `toDate()`, `toTime()`, `toQuantity()`'s unit, the format of `toDate()` and `toDateTime()`, `repeatAll()`, `lastIndexOf()`, regular expression flags, `encode('ascii')`, `combine()`'s `preserveOrder`; `ofType(System.Any)` | not known functions or formats; System.Any no type; `combine()` of two arguments refused | | Not implemented there; fhirpath.js has neither `repeatAll()`, the `ascii` format nor `preserveOrder` |
 | The function form over a FHIR Quantity and over a System quantity: `Observation.value.is(System.Quantity)`, `(5 'mg').is(FHIR.Quantity)` | true, though its own operator, `Observation.value is System.Quantity` and `(5 'mg') is FHIR.Quantity`, answers false for the same item (JAVA-22) | false, as the operator and fhirpath.js answer | Two answers of one engine for one question cannot both hold, so there is no behavior to follow; the operator's answer is the one both references share. Plan 036 |
 | `.as(FHIR.Quantity)` and `.ofType(FHIR.Quantity)` of a System quantity: `(5 'mg').as(FHIR.Quantity)` | the quantity, kept | empty, as fhirpath.js answers | A System value is no FHIR type, as `'abc'` is no `FHIR.string`; the same namespace rule `is()` follows. Plan 036 (D2) |
-| `Observation.value.ofType(System.Quantity)` over a FHIR Quantity | empty (JAVA-17's pattern) | the value, kept, as fhirpath.js answers; an Age or Duration with a model is dropped | Neither answer is the text's: the mapping to `System.Quantity` is conditioned on a UCUM code and `ofType()` takes subclasses. Left as it was and logged as FP-35, with the question of which reading to follow |
-| `Observation.value.ofType(System.Quantity)`, an Age: `Condition.onset` over `onsetAge` | empty | empty; the same JSON in `expectedSupplyDuration`, inferred `Quantity` without a model, is kept | fhirpath.js keeps a Quantity and not an Age (JS-14), and so does this engine: a compatibility answer, not a spec-derived one (FP-35) |
+| `Observation.value.ofType(System.Quantity)` over a FHIR Quantity, in any unit; an Age or Duration likewise | empty | empty, as the validator answers; fhirpath.js 5.2.0 keeps a Quantity and drops an Age with a model (JS-14) | Not a divergence from the validator but a row for fhirpath.js, which keeps a Quantity (observed in R4 and R5). The R6 build states the primitive case (`ofType(System.String)` of FHIR strings is `{}`, "as these are not System.String values", FHIR-53948) and that conversion applies only where a System primitive type is required; reading a type filter over a FHIR Quantity the same way is inferred, the chosen reading, not stated, and for R4, R4B and R5 not an HL7 ruling. Plan 037 |
 
 ## Decisions taken where the specification is silent
 
