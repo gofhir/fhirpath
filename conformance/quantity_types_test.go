@@ -57,6 +57,23 @@ func modelTypeUniverse(model interface {
 	return names
 }
 
+// walkSeeds son las semillas de modelTypeUniverse que comparten los tests de
+// los planes 033 y 035, para que ambos cubran el mismo universo: los recursos;
+// los siete nombres de cantidad, porque SimpleQuantity y MoneyQuantity son
+// perfiles que ningún elemento declara como tipo y no se alcanzan caminando; y
+// los abstractos MetadataResource y CanonicalResource, a los que no llega ningún
+// elemento ni cadena de ancestros (hallados en la ronda 3 de la revisión del
+// plan 033). Entran solo los que el modelo declara.
+func walkSeeds(model interface{ HasType(string) bool }, resources []string) []string {
+	seeds := append([]string(nil), resources...)
+	for _, n := range []string{"Quantity", "Age", "Count", "Distance", "Duration", "SimpleQuantity", "MoneyQuantity", "MetadataResource", "CanonicalResource"} {
+		if model.HasType(n) {
+			seeds = append(seeds, n)
+		}
+	}
+	return seeds
+}
+
 // TestQuantityTypesFollowTheModels es el T2 del plan 033 (FP-29): para todo
 // tipo que declara cada modelo (R4, R4B, R5), el IsSubtype(T, "Quantity") del
 // modelo y el AsQuantity de un objeto tipado T coinciden, de modo que añadir a
@@ -81,25 +98,7 @@ func TestQuantityTypesFollowTheModels(t *testing.T) {
 	const body = `{"value":1,"unit":"mg","system":"http://unitsofmeasure.org","code":"mg"}`
 
 	for version, m := range models {
-		// SimpleQuantity y MoneyQuantity son perfiles que ningún elemento
-		// declara como tipo: no se alcanzan caminando, así que entran como
-		// semilla, si el modelo los declara
-		seeds := append([]string(nil), m.resources...)
-		for _, n := range quantities {
-			if m.model.HasType(n) {
-				seeds = append(seeds, n)
-			}
-		}
-		// Los modelos no exponen una lista de todos sus tipos: estos son los
-		// tipos abstractos que el recorrido no alcanza (ningún elemento ni
-		// cadena de ancestros llega a ellos), hallados en la ronda 3 de la
-		// revisión; corpusdiff/TestQuantityTypesAreTheSpecifications revisa
-		// todos los tipos de los paquetes
-		for _, n := range unreachable {
-			if m.model.HasType(n) {
-				seeds = append(seeds, n)
-			}
-		}
+		seeds := walkSeeds(m.model, m.resources)
 		universe := modelTypeUniverse(m.model, seeds)
 		t.Logf("%s: %d types in the universe", version, len(universe))
 		in := map[string]bool{}

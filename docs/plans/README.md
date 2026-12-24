@@ -1,24 +1,28 @@
 # Resume point
 
-- **Active increment:** 034 (FP-24, FP-25: a nested FHIR Quantity is
-  equivalent the same way in every position and order, without a model),
-  branch `fp24-fp25-modelless-quantity-equivalence`. Step 1 and plan done:
-  `docs/plans/034-modelless-nested-quantity-equivalence.md`. FP-26 found fixed
-  by 031. Plan approved 2026-12-18 (abbreviated process). Implemented (Sonnet):
-  tests failed before the fix, M1-M4 killed, `make check` green (plan §3).
-  Code review round 1 (Codex): H1 escaped-key
-  regression accepted, H2 greedy pairing and H3 Cel/K tie rejected as documented
-  limits, H4 test gaps accepted. Round-1 fixes applied (M1-M8 killed, `make check`
-  green). Round 2 (Codex): three mediums accepted (escaped
-  `"value"` key in Quantity recognition, oracle precision, cross-unit
-  mutants) plus three lows. Round-2 fixes applied (M8 claimed equivalent).
-  Round 3 (Codex) did not converge: three mediums
-  (backslash prefilter cost, M8 distinguishable via 0 g vs 1e-1001 g, escaped
-  `unit` cross-unit row missing). The user decided 2026-12-19: apply the three
-  fixes, verified by me, no fourth round. Applied and verified 2026-12-19: M1-M12 killed
-  (M8, M12 re-run independently), benchmark 156 allocs/op as before the
-  backslash prefilter, `make check` green. Commit, PR and merge approved 2026-12-20. Pending the user's
-  decision: the HL7 observation (031 §11), #248, #249.
+- **Active increment:** 035 (FP-18, the hand-written abstract resource types
+  tied to the specification), branch `fp18-abstract-resource-types-from-spec`.
+  Step 1 and plan done: `docs/plans/035-abstract-resource-types-from-spec.md`.
+  Plan approved 2026-12-20 (abbreviated process).
+  Tests done (Sonnet): T1, T2 pass, M1-M5 killed,
+  `make check` green (plan §3). Round 1 (Codex): three mediums accepted (T2
+  checks only direct children; T1 skips logical names, JSON errors and
+  differentials; guards don't fail closed) plus a doc low. Round-1 fixes applied (M1-M10 killed, `make check`
+  green). Round 2 (Codex): five mediums accepted (T2 seeds,
+  walk-derived Bundle.entry.resource guard, T2 versions guard, T1 empty-SD
+  guard, `""` negative). Round-2 fixes applied (M1-M16 killed, `make check`
+  green). Round 3 (Codex) did not converge: four mediums
+  (concrete choice paths via TypeOf, version guards accept a duplicated package
+  under another label, case-insensitive switch passes, a missing pin skips T1
+  whole). The user decided 2026-12-20: apply 1-3, reject 4
+  (TestEveryPackageComparedIsPinned covers it), no fourth round. Applied and verified 2026-12-20: M1-M20 killed
+  (M20 re-run independently), `make check` green. **Next: the user's approval
+  for commit, PR and merge.** Pending the user's decision: the
+  HL7 observation (031 §11), #248, #249.
+- **Merged:** 034 (FP-24, FP-25, nested Quantity equivalence without a model)
+  merged 2026-12-20 as 69a106b (PR #285). Plan:
+  `docs/plans/034-modelless-nested-quantity-equivalence.md` (code review: three
+  Codex rounds, the third closed by the user's decision).
 - **Merged:** 033 (FP-29, the Quantity types tied to the specification)
   merged 2026-12-18 as dd8f7a4 (PR #284). Plan:
   `docs/plans/033-quantity-types-from-spec.md`.
