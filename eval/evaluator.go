@@ -1674,6 +1674,8 @@ func (c *Context) OfTypeMatches(item types.Value, typeName string) bool {
 // FHIR page says that, unlike is(), ofType() "does not have such
 // restrictions": both ofType(FHIR.string) and ofType(System.string) are valid.
 // The item kept is the FHIR primitive itself, with its type and extensions.
+// Un ítem FHIR complejo pedido con un nombre System no se conserva (plan
+// 037): un filtro de tipo no aplica conversión, como lo dice el build R6.
 // Every other question, and every other item, is answered as castMatches does.
 func ofTypeMatches(item types.Value, typeName string, model Model, r5 bool) bool {
 	// A FHIR primitive is never a System.<name that is no System type>: the
@@ -1690,6 +1692,13 @@ func ofTypeMatches(item types.Value, typeName string, model Model, r5 bool) bool
 		if types.IsFHIRPrimitive(item) {
 			return primitiveConvertsTo(item.Type(), system, r5)
 		}
+	}
+	// Plan 037 (FP-35): un ítem complejo leído del recurso — un Quantity FHIR, un
+	// Age — no es un valor de ningún tipo System. ofType() no pide un tipo System,
+	// así que no hay conversión que aplicar: ofType(System.Quantity) lo suelta,
+	// como lo lee el build R6 de la página de FHIR. System.Any queda fuera.
+	if fhirItemAsSystemType(item, typeName) {
+		return false
 	}
 	actualType := item.Type()
 	if obj, ok := item.(*types.ObjectValue); ok {

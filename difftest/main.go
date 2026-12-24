@@ -25,6 +25,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -63,6 +64,10 @@ func main() {
 	}
 
 	if *battery != "" {
+		if err := checkBatteryFlags(*withModel); err != nil {
+			fmt.Fprintln(os.Stderr, "difftest:", err)
+			os.Exit(1)
+		}
 		// Without -java or HL7_VALIDATOR_JAR, the pinned validator make
 		// validator-jar installs is used when it is there.
 		if *jar == "" {
@@ -86,6 +91,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "difftest:", err)
 		os.Exit(1)
 	}
+}
+
+// checkBatteryFlags rechaza las banderas que una corrida de batería no puede
+// cumplir. Cada fila de una batería nombra la versión del modelo con que se lee,
+// así que una corrida sin modelos no existe: ignorar -model=false informaría una
+// medición con modelos como si fuera sin ellos (plan 037, E8).
+func checkBatteryFlags(withModel bool) error {
+	if !withModel {
+		return errors.New("-model=false does not apply to -battery: every battery row is evaluated with its version's model")
+	}
+	return nil
 }
 
 func run(corpusName string, withModel, verbose bool) error {

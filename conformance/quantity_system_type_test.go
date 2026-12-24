@@ -24,6 +24,7 @@ import (
 
 const (
 	citeConversion = `FHIR FHIRPath page, conversion table: "FHIR.Quantity" maps to "System.Quantity (see below)", and the conversion is explicit for is()`
+	citeR6Build    = `R6 build (fhir-r6-build): ofType(System.String) returns the empty set, "as these are not System.String values"`
 	citeNamespace  = `FHIRPath 3.0.0, Models: "The system types defined within FHIRPath directly are prefixed with the namespace System"`
 )
 
@@ -122,7 +123,7 @@ type typeExpectation struct {
 // fhirItemExpectations: el item es un Quantity leído del recurso.
 func fhirItemExpectations(positives bool) []typeExpectation {
 	return []typeExpectation{
-		{"System.Quantity", false, false, "ref: both references, R4 and R5, answer false / empty; " + citeConversion},
+		{"System.Quantity", false, true, "ref: the operator is false in both references and every form in fhirpath.js; Java's function form answers true (JAVA-22), as() empty; " + citeConversion + "; ofType(): plan 037 E1, " + citeR6Build},
 		{"SYSTEM.Quantity", false, true, "text: the namespace is spelled System; " + citeNamespace},
 		{"System.quantity", false, true, "policy (D4, 017 D4d): the references raise an error, this engine answers false / empty"},
 		{"FHIR.Quantity", positives, positives, "text: the item is a FHIR.Quantity or a specialization of it"},
@@ -203,36 +204,6 @@ func TestSystemQuantityIsNoFHIRQuantity(t *testing.T) {
 							t.Errorf("%s: %s = %s, want %s (%s)", c.name, expr, got, want, exp.label)
 						}
 					}
-				}
-			}
-		})
-	}
-}
-
-// TestOfTypeSystemQuantityIsKnownState fija, como estado conocido (D3, FP-35),
-// lo que ofType(System.Quantity) responde hoy: policy, no spec. Conserva un
-// Quantity (UCUM o en unidad local) y suelta un Age y un Duration con modelo; sin
-// modelo depende de la ruta, no del JSON (B1, C1).
-func TestOfTypeSystemQuantityIsKnownState(t *testing.T) {
-	tests := []struct {
-		name, resource, expr string
-		model, noModel       string
-	}{
-		{"Quantity with a UCUM code", sysFixtureObs, "Observation.value", "[1]", "[1]"},
-		{"Quantity in a local unit", sysFixtureObs, "Observation.component[0].value", "[1]", "[1]"},
-		{"Age from the choice key", sysFixtureCondition, "Condition.onset", "[0]", "[0]"},
-		{"Duration, identical JSON", sysFixtureMedReq, "MedicationRequest.dispenseRequest.expectedSupplyDuration", "[0]", "[1]"},
-	}
-	for _, mode := range membershipModes() {
-		t.Run(mode.name, func(t *testing.T) {
-			for _, tt := range tests {
-				want := tt.model
-				if mode.model == nil {
-					want = tt.noModel
-				}
-				expr := "(" + tt.expr + ").ofType(System.Quantity).count()"
-				if got := evalOrFatal(t, mode.model, tt.resource, expr); got != want {
-					t.Errorf("%s: %s = %s, want %s (policy, D3: today's answer, FP-35)", tt.name, expr, got, want)
 				}
 			}
 		})
@@ -515,8 +486,8 @@ func TestQuantityTypeOperatorsAreMetamorphic(t *testing.T) {
 					if exists != isFn {
 						t.Errorf("%s, %s: as().exists() %s, is() %s", x.expr, name, exists, isFn)
 					}
-					// ofType admite lo que as() conserva (⊇); ofType(System.Quantity)
-					// sobre un Quantity de FHIR es el estado D3
+					// ofType admite lo que as() conserva (⊇); la igualdad exacta
+					// la afirma oftype_system_quantity_test.go (plan 037, T3)
 					if asFn == "[1]" && ofType != "[1]" {
 						t.Errorf("%s, %s: as() keeps the item, ofType() answers %s", x.expr, name, ofType)
 					}

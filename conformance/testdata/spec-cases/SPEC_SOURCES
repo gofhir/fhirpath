@@ -9,3 +9,4 @@ fhirpath-3.0.0  9bac1eff575bb0222802a900fa010d76699b1192175266c8500374ac522e5136
 fhir-r4  ce3f24a7f1660ab1004d02b35facaef830bd50ff2c8e28221fe42680b3b1b318  https://hl7.org/fhir/R4/fhirpath.html
 fhir-r4b  903e20e54c02e2afe3a3ab7e91980e9992f44236e5d09df5e01d49f4a1c966e0  https://hl7.org/fhir/R4B/fhirpath.html
 fhir-r5  3ece3db157eaea1d1fc7197f9f38f56f15fb7724c40b988b2be1069efcb21411  https://hl7.org/fhir/R5/fhirpath.html
+fhir-r6-build  9b2bffc17aff24bfd1aaf02f2be5fb5741ff367ebb96c0cac5ded7a1f6f2fcc7  https://raw.githubusercontent.com/HL7/fhir/842b5d9296e9b1eeda2a728795ac50099cd3f62f/source/fhirpath.html
