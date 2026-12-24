@@ -1503,7 +1503,14 @@ func (e *Evaluator) evaluateAsFunction(input types.Collection, typeName string) 
 // raises an error under the rule. The reference validator resolves it the same
 // way, disabling the rule below R5.
 func (e *Evaluator) checkAsSingleton(input types.Collection) error {
-	if len(input) > 1 && e.ctx.enforcesR5Rules() {
+	return e.ctx.CheckAsSingleton(input)
+}
+
+// CheckAsSingleton applies the R5 rule that as() takes a single item, before
+// the input is filtered. Exported so that the function registry answers as the
+// evaluator does; safe on a nil context, where no rule applies.
+func (c *Context) CheckAsSingleton(input types.Collection) error {
+	if len(input) > 1 && c.enforcesR5Rules() {
 		return SingletonError(len(input))
 	}
 	return nil
@@ -1518,21 +1525,62 @@ func (e *Evaluator) checkAsSingleton(input types.Collection) error {
 func (e *Evaluator) castCollection(input types.Collection, typeName string) types.Collection {
 	result := types.Collection{}
 	for _, item := range input {
-		actualType := item.Type()
-		if obj, ok := item.(*types.ObjectValue); ok {
-			actualType = obj.Type()
-		}
-		if fhirPrimitiveAsSystemType(item, typeName) {
-			if ValueTypeMatches(item, typeName, e.ctx.model) {
-				result = append(result, item)
-			}
-			continue
-		}
-		if castMatches(item, actualType, typeName, e.ctx.model) {
+		if castItemMatches(item, typeName, e.ctx.model) {
 			result = append(result, item)
 		}
 	}
 	return result
+}
+
+// castItemMatches decide un ítem para as(), en sus dos formas. Es la única regla
+// que comparten el evaluador y el registro de funciones.
+func castItemMatches(item types.Value, typeName string, model Model) bool {
+	actualType := item.Type()
+	if obj, ok := item.(*types.ObjectValue); ok {
+		actualType = obj.Type()
+	}
+	if fhirPrimitiveAsSystemType(item, typeName) {
+		return ValueTypeMatches(item, typeName, model)
+	}
+	// D1 (plan 036): sin pasar por castMatches, que ofType() también usa, para
+	// que la respuesta de ofType() a un nombre System no cambie.
+	if fhirItemAsSystemType(item, typeName) {
+		return false
+	}
+	return castMatches(item, actualType, typeName, model)
+}
+
+// CastMatches informa si as(typeName) conserva el ítem. Se exporta para que el
+// registro de funciones responda como el evaluador.
+func (c *Context) CastMatches(item types.Value, typeName string) bool {
+	var model Model
+	if c != nil {
+		model = c.model
+	}
+	return castItemMatches(item, typeName, model)
+}
+
+// fhirItemAsSystemType informa un ítem complejo leído del recurso — un Quantity
+// FHIR, un Age, un Duration — pedido con un nombre escrito en el namespace
+// System. La página de FHIR mapea FHIR.Quantity a System.Quantity, pero las dos
+// referencias responden false con el operador, y fhirpath.js en todas las
+// formas: un ítem del namespace FHIR no es de ningún tipo System (plan 036, D1).
+// System.Any es todo ítem y queda fuera.
+func fhirItemAsSystemType(item types.Value, typeName string) bool {
+	if _, object := item.(*types.ObjectValue); !object || isAnyType(typeName) {
+		return false
+	}
+	return strings.HasPrefix(typeName, "System.")
+}
+
+// systemQuantityAsFHIRType informa una cantidad System — un literal, un valor
+// calculado, toQuantity() — pedida con un nombre escrito en el namespace FHIR.
+// Como 'abc', que no es un FHIR.string, no es un FHIR.Quantity (plan 036, D2).
+func systemQuantityAsFHIRType(item types.Value, typeName string) bool {
+	if _, quantity := item.(types.Quantity); !quantity {
+		return false
+	}
+	return unqualifyFHIR(typeName) != typeName
 }
 
 // fhirPrimitiveAsSystemType reports a FHIR primitive asked for as a System
@@ -2748,6 +2796,10 @@ func castMatches(item types.Value, actualType, typeName string, model Model) boo
 	if isAnyType(typeName) {
 		return true
 	}
+	// D2 (plan 036); ofType() llega aquí, así que también lo alcanza.
+	if systemQuantityAsFHIRType(item, typeName) {
+		return false
+	}
 	if isSystemPrimitive(item) {
 		return systemTypeMatches(actualType, typeName)
 	}
@@ -2772,6 +2824,9 @@ func castMatches(item types.Value, actualType, typeName string, model Model) boo
 func ValueTypeMatches(item types.Value, typeName string, model Model) bool {
 	if isAnyType(typeName) {
 		return true
+	}
+	if fhirItemAsSystemType(item, typeName) || systemQuantityAsFHIRType(item, typeName) {
+		return false
 	}
 	if isSystemPrimitive(item) {
 		return systemTypeMatches(item.Type(), typeName)

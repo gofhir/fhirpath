@@ -1,0 +1,1 @@
+{"resourceType":"Condition","id":"c1","subject":{"reference":"Patient/p1"},"onsetAge":{"value":40,"unit":"years","system":"http://unitsofmeasure.org","code":"a"}}

@@ -1,0 +1,184 @@
+obs.json	Observation.value.is(System.Quantity)	4.0.1
+obs.json	Observation.value.is(System.Quantity)	5.0.0
+obs.json	Observation.value is System.Quantity	4.0.1
+obs.json	Observation.value is System.Quantity	5.0.0
+obs.json	Observation.value.is(Quantity)	4.0.1
+obs.json	Observation.value.is(Quantity)	5.0.0
+obs.json	Observation.value.is(FHIR.Quantity)	4.0.1
+obs.json	Observation.value.is(FHIR.Quantity)	5.0.0
+obs.json	Observation.value.as(System.Quantity)	4.0.1
+obs.json	Observation.value.as(System.Quantity)	5.0.0
+obs.json	Observation.value as System.Quantity	4.0.1
+obs.json	Observation.value as System.Quantity	5.0.0
+obs.json	Observation.value.as(Quantity)	4.0.1
+obs.json	Observation.value.as(Quantity)	5.0.0
+obs.json	Observation.value.as(FHIR.Quantity)	4.0.1
+obs.json	Observation.value.as(FHIR.Quantity)	5.0.0
+obs.json	Observation.value.ofType(System.Quantity)	4.0.1
+obs.json	Observation.value.ofType(System.Quantity)	5.0.0
+obs.json	Observation.value.ofType(FHIR.Quantity)	4.0.1
+obs.json	Observation.value.ofType(FHIR.Quantity)	5.0.0
+obs.json	Observation.referenceRange.low.is(System.Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.is(System.Quantity)	5.0.0
+obs.json	Observation.referenceRange.low is System.Quantity	4.0.1
+obs.json	Observation.referenceRange.low is System.Quantity	5.0.0
+obs.json	Observation.referenceRange.low.is(Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.is(Quantity)	5.0.0
+obs.json	Observation.referenceRange.low.is(FHIR.Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.is(FHIR.Quantity)	5.0.0
+obs.json	Observation.referenceRange.low.as(System.Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.as(System.Quantity)	5.0.0
+obs.json	Observation.referenceRange.low as System.Quantity	4.0.1
+obs.json	Observation.referenceRange.low as System.Quantity	5.0.0
+obs.json	Observation.referenceRange.low.as(Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.as(Quantity)	5.0.0
+obs.json	Observation.referenceRange.low.as(FHIR.Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.as(FHIR.Quantity)	5.0.0
+obs.json	Observation.referenceRange.low.ofType(System.Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.ofType(System.Quantity)	5.0.0
+obs.json	Observation.referenceRange.low.ofType(FHIR.Quantity)	4.0.1
+obs.json	Observation.referenceRange.low.ofType(FHIR.Quantity)	5.0.0
+obs.json	Observation.component[0].value.is(System.Quantity)	4.0.1
+obs.json	Observation.component[0].value.is(System.Quantity)	5.0.0
+obs.json	Observation.component[0].value is System.Quantity	4.0.1
+obs.json	Observation.component[0].value is System.Quantity	5.0.0
+obs.json	Observation.component[0].value.is(Quantity)	4.0.1
+obs.json	Observation.component[0].value.is(Quantity)	5.0.0
+obs.json	Observation.component[0].value.is(FHIR.Quantity)	4.0.1
+obs.json	Observation.component[0].value.is(FHIR.Quantity)	5.0.0
+obs.json	Observation.component[0].value.as(System.Quantity)	4.0.1
+obs.json	Observation.component[0].value.as(System.Quantity)	5.0.0
+obs.json	Observation.component[0].value as System.Quantity	4.0.1
+obs.json	Observation.component[0].value as System.Quantity	5.0.0
+obs.json	Observation.component[0].value.as(Quantity)	4.0.1
+obs.json	Observation.component[0].value.as(Quantity)	5.0.0
+obs.json	Observation.component[0].value.as(FHIR.Quantity)	4.0.1
+obs.json	Observation.component[0].value.as(FHIR.Quantity)	5.0.0
+obs.json	Observation.component[0].value.ofType(System.Quantity)	4.0.1
+obs.json	Observation.component[0].value.ofType(System.Quantity)	5.0.0
+obs.json	Observation.component[0].value.ofType(FHIR.Quantity)	4.0.1
+obs.json	Observation.component[0].value.ofType(FHIR.Quantity)	5.0.0
+obs.json	Observation.component[1].value.is(System.Quantity)	4.0.1
+obs.json	Observation.component[1].value.is(System.Quantity)	5.0.0
+obs.json	Observation.component[1].value is System.Quantity	4.0.1
+obs.json	Observation.component[1].value is System.Quantity	5.0.0
+obs.json	Observation.component[1].value.is(Quantity)	4.0.1
+obs.json	Observation.component[1].value.is(Quantity)	5.0.0
+obs.json	Observation.component[1].value.is(FHIR.Quantity)	4.0.1
+obs.json	Observation.component[1].value.is(FHIR.Quantity)	5.0.0
+obs.json	Observation.component[1].value.as(System.Quantity)	4.0.1
+obs.json	Observation.component[1].value.as(System.Quantity)	5.0.0
+obs.json	Observation.component[1].value as System.Quantity	4.0.1
+obs.json	Observation.component[1].value as System.Quantity	5.0.0
+obs.json	Observation.component[1].value.as(Quantity)	4.0.1
+obs.json	Observation.component[1].value.as(Quantity)	5.0.0
+obs.json	Observation.component[1].value.as(FHIR.Quantity)	4.0.1
+obs.json	Observation.component[1].value.as(FHIR.Quantity)	5.0.0
+obs.json	Observation.component[1].value.ofType(System.Quantity)	4.0.1
+obs.json	Observation.component[1].value.ofType(System.Quantity)	5.0.0
+obs.json	Observation.component[1].value.ofType(FHIR.Quantity)	4.0.1
+obs.json	Observation.component[1].value.ofType(FHIR.Quantity)	5.0.0
+obs.json	Observation.component.value.ofType(System.Quantity).count()	4.0.1
+obs.json	Observation.component.value.ofType(System.Quantity).count()	5.0.0
+obs.json	Observation.component.value.ofType(FHIR.Quantity).count()	4.0.1
+obs.json	Observation.component.value.ofType(FHIR.Quantity).count()	5.0.0
+obs.json	Observation.component.value.ofType(Quantity).count()	4.0.1
+obs.json	Observation.component.value.ofType(Quantity).count()	5.0.0
+obs.json	Observation.value.is(System.quantity)	4.0.1
+obs.json	Observation.value.is(System.quantity)	5.0.0
+obs.json	Observation.value.as(System.quantity)	4.0.1
+obs.json	Observation.value.as(System.quantity)	5.0.0
+obs.json	Observation.value.ofType(System.quantity)	4.0.1
+obs.json	Observation.value.ofType(System.quantity)	5.0.0
+obs.json	Observation.value.type().namespace	4.0.1
+obs.json	Observation.value.type().namespace	5.0.0
+obs.json	Observation.value.type().name	4.0.1
+obs.json	Observation.value.type().name	5.0.0
+cond.json	Condition.onset.is(System.Quantity)	4.0.1
+cond.json	Condition.onset.is(System.Quantity)	5.0.0
+cond.json	Condition.onset.is(Quantity)	4.0.1
+cond.json	Condition.onset.is(Quantity)	5.0.0
+cond.json	Condition.onset.is(FHIR.Quantity)	4.0.1
+cond.json	Condition.onset.is(FHIR.Quantity)	5.0.0
+cond.json	Condition.onset.is(Age)	4.0.1
+cond.json	Condition.onset.is(Age)	5.0.0
+cond.json	Condition.onset.as(System.Quantity)	4.0.1
+cond.json	Condition.onset.as(System.Quantity)	5.0.0
+cond.json	Condition.onset.as(Quantity)	4.0.1
+cond.json	Condition.onset.as(Quantity)	5.0.0
+cond.json	Condition.onset.ofType(System.Quantity)	4.0.1
+cond.json	Condition.onset.ofType(System.Quantity)	5.0.0
+cond.json	Condition.onset.ofType(Quantity)	4.0.1
+cond.json	Condition.onset.ofType(Quantity)	5.0.0
+pat.json	(5 'mg').is(System.Quantity)	4.0.1
+pat.json	(5 'mg').is(System.Quantity)	5.0.0
+pat.json	(5 'mg').is(Quantity)	4.0.1
+pat.json	(5 'mg').is(Quantity)	5.0.0
+pat.json	(5 'mg').is(FHIR.Quantity)	4.0.1
+pat.json	(5 'mg').is(FHIR.Quantity)	5.0.0
+pat.json	(5 'mg') is FHIR.Quantity	4.0.1
+pat.json	(5 'mg') is FHIR.Quantity	5.0.0
+pat.json	(5 'mg').as(FHIR.Quantity)	4.0.1
+pat.json	(5 'mg').as(FHIR.Quantity)	5.0.0
+pat.json	(5 'mg').as(System.Quantity)	4.0.1
+pat.json	(5 'mg').as(System.Quantity)	5.0.0
+pat.json	(5 'mg').ofType(FHIR.Quantity)	4.0.1
+pat.json	(5 'mg').ofType(FHIR.Quantity)	5.0.0
+pat.json	(5 'mg').ofType(System.Quantity)	4.0.1
+pat.json	(5 'mg').ofType(System.Quantity)	5.0.0
+pat.json	(5 'mg').type().namespace	4.0.1
+pat.json	(5 'mg').type().namespace	5.0.0
+pat.json	(5 'mg').type().name	4.0.1
+pat.json	(5 'mg').type().name	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(System.Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(System.Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration is System.Quantity	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration is System.Quantity	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(FHIR.Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(FHIR.Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Duration)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Duration)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(System.Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(System.Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration as System.Quantity	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration as System.Quantity	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(FHIR.Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(FHIR.Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(System.Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(System.Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(FHIR.Quantity)	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(FHIR.Quantity)	5.0.0
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.type().name	4.0.1
+medreq.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.type().name	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(System.Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(System.Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration is System.Quantity	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration is System.Quantity	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(FHIR.Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(FHIR.Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Duration)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.is(Duration)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(System.Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(System.Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration as System.Quantity	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration as System.Quantity	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(FHIR.Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.as(FHIR.Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(System.Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(System.Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(FHIR.Quantity)	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(FHIR.Quantity)	5.0.0
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.type().name	4.0.1
+medreq-local.json	MedicationRequest.dispenseRequest.expectedSupplyDuration.type().name	5.0.0

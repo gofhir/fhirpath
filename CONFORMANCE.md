@@ -2036,7 +2036,7 @@ according to the following mapping" (R4 and R4B 2.9.1.2, R5 2.1.9.1.2):
 | System.Time | time | time |
 
 canonical, url and xhtml are in neither table, so they convert to no System
-type. The Quantity row is a complex type and not this section's (FP-16). After
+type. The Quantity row is a complex type and not this section's (FP-16, plan 036: see below). After
 the exception for `is()`, R5 says that "ofType() does not have such
 restrictions - both of the following are valid:
 `Patient.name.given.ofType(FHIR.string)`,
@@ -2227,6 +2227,45 @@ see the section above. R4's `Resource.id`, which the R4 model types
 as in both references.
 
 The decision is recorded in `docs/plans/018-as-primitive-by-version.md`.
+
+## A FHIR Quantity is no System.Quantity to is() and as(), nor a System quantity a FHIR.Quantity
+
+FHIR's FHIRPath page ends its conversion table with the row `FHIR.Quantity`
+to `System.Quantity (see below)`, and says the conversion is explicit for
+`is()` (`Patient.name.given.is(System.string).not()`); FHIRPath 3.0.0 prefixes
+"the system types defined within FHIRPath directly" with `System`. Plan 018
+left a FHIR primitive's `as()` by a System type to answer as `is()`; plan 036
+carries that to the table's last row. A battery of 132 cases
+(`difftest/batteries/quantity-type-operators`, R4 and R5 models, fhirpath.js
+5.2.0 and the HL7 validator 6.10.2, 2026-12-23) says what both references
+answer.
+
+- **D1.** An item read from the resource as a FHIR complex type, Quantity, Age,
+  Duration, SimpleQuantity, is no type of the System namespace:
+  `is(System.Quantity)`, `is System.Quantity`, `as(System.Quantity)` and
+  `as System.Quantity` answer false or empty, in R4, R4B, R5 and without a
+  model. Both references answer so for the operator, fhirpath.js for every form.
+- **D2.** A System quantity, a literal, a computed value or `toQuantity()`, is no
+  type of the FHIR namespace: `is(FHIR.Quantity)`, `is FHIR.Quantity`,
+  `as(FHIR.Quantity)`, `as FHIR.Quantity` and `ofType(FHIR.Quantity)` answer false
+  or empty, as `'abc'` is no `FHIR.string`. This one reaches `ofType()`.
+- **D3.** `ofType(System.Quantity)` is left as it was, because no text decides it:
+  it keeps a Quantity, with a UCUM code or in a local unit, and drops an Age and,
+  with a model, a Duration. Without a model it depends on the route:
+  `Condition.onset` over an `onsetAge` keeps the type `Age` and is dropped, while
+  `expectedSupplyDuration` with the same JSON is inferred `Quantity` and kept.
+  Logged as FP-35 and pinned by `TestOfTypeSystemQuantityIsKnownState`.
+- **D4.** Only names written with an explicit `System.` or `FHIR.` qualifier
+  change. The unqualified `Quantity`, `Any`, `System.Any` (every item) and
+  `System.quantity`, which both references reject with an error and this engine
+  answers false or empty, are as they were.
+
+The rule is one of namespaces, a complex FHIR item against `System.` and a
+System value against `FHIR.`, and writes no type name. Where the references part
+(the function form `.is(System.Quantity)` true in Java, `ofType(System.Quantity)`
+empty in Java and kept in fhirpath.js) the rows are under
+[Measured, and not followed](#measured-and-not-followed). The decision is
+recorded in `docs/plans/036-quantity-system-type.md`.
 
 ## Integer is 64 bits here, and there is no Long
 
@@ -2797,6 +2836,10 @@ any other jar unless run with `-java-unpinned`, whose answers are marked
 | `hasValue()` of a quantity: `1 'mg'.hasValue()` | true | false, as fhirpath.js answers | A quantity is no primitive, FHIR or System |
 | `encode('hex')` | upper case, `7A3F` | lower case, `7a3f` | 3.0.0: "hexadecimal characters (base 16) in lowercase"; fhirpath.js mixes the cases |
 | `timeOfDay()`, `yearOf()` and the other component functions, `duration()`, `difference()`, `sum()`, `avg()`, `min()`, `max()`, `toDate()`, `toTime()`, `toQuantity()`'s unit, the format of `toDate()` and `toDateTime()`, `repeatAll()`, `lastIndexOf()`, regular expression flags, `encode('ascii')`, `combine()`'s `preserveOrder`; `ofType(System.Any)` | not known functions or formats; System.Any no type; `combine()` of two arguments refused | | Not implemented there; fhirpath.js has neither `repeatAll()`, the `ascii` format nor `preserveOrder` |
+| The function form over a FHIR Quantity and over a System quantity: `Observation.value.is(System.Quantity)`, `(5 'mg').is(FHIR.Quantity)` | true, though its own operator, `Observation.value is System.Quantity` and `(5 'mg') is FHIR.Quantity`, answers false for the same item (JAVA-22) | false, as the operator and fhirpath.js answer | Two answers of one engine for one question cannot both hold, so there is no behavior to follow; the operator's answer is the one both references share. Plan 036 |
+| `.as(FHIR.Quantity)` and `.ofType(FHIR.Quantity)` of a System quantity: `(5 'mg').as(FHIR.Quantity)` | the quantity, kept | empty, as fhirpath.js answers | A System value is no FHIR type, as `'abc'` is no `FHIR.string`; the same namespace rule `is()` follows. Plan 036 (D2) |
+| `Observation.value.ofType(System.Quantity)` over a FHIR Quantity | empty (JAVA-17's pattern) | the value, kept, as fhirpath.js answers; an Age or Duration with a model is dropped | Neither answer is the text's: the mapping to `System.Quantity` is conditioned on a UCUM code and `ofType()` takes subclasses. Left as it was and logged as FP-35, with the question of which reading to follow |
+| `Observation.value.ofType(System.Quantity)`, an Age: `Condition.onset` over `onsetAge` | empty | empty; the same JSON in `expectedSupplyDuration`, inferred `Quantity` without a model, is kept | fhirpath.js keeps a Quantity and not an Age (JS-14), and so does this engine: a compatibility answer, not a spec-derived one (FP-35) |
 
 ## Decisions taken where the specification is silent
 
