@@ -2696,6 +2696,14 @@ func systemValue(data []byte, dataType jsonparser.ValueType, system string) Valu
 // IsAbstractResourceType reports whether a declared type is one of the abstract
 // resource types an element can hold any resource under: Bundle.entry.resource
 // and every contained are Resource.
+//
+// La lista es la unión, a mano, de los recursos abstractos de R4, R4B y R5
+// (CanonicalResource y MetadataResource solo existen en R5); no sale de un
+// modelo porque este paquete no tiene ninguno. Los tipos complejos abstractos
+// (Element, BackboneElement, DataType...) no son recursos y quedan fuera. Está
+// atada a la especificación por corpusdiff/TestAbstractResourceTypesAreTheSpecifications
+// y a los modelos por conformance/TestAbstractResourceTypesFollowTheModels
+// (FP-18, plan 035).
 func IsAbstractResourceType(fhirType string) bool {
 	switch fhirType {
 	case "Resource", "DomainResource", "CanonicalResource", "MetadataResource":

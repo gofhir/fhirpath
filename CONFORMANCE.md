@@ -2145,6 +2145,28 @@ best reach; `TestQuantityTypesAreTheSpecifications` is the exhaustive check
 over every type in the pinned packages, run locally, not in CI (FP-29, plan
 033).
 
+**A rule-5 exception.** `IsAbstractResourceType` (`types/object.go`) names
+Resource, DomainResource, CanonicalResource and MetadataResource by hand: the
+union of the abstract resource types of R4, R4B and R5 (the last two exist only
+in R5). It is not read from a model, because the `types` package holds none and
+the models' `IsAbstract` is still missing (MOD-1). The abstract complex types
+(Element, BackboneElement, DataType, Base...) are not resources and stay out.
+The list is tied to the specification by tests instead:
+`TestAbstractResourceTypesAreTheSpecifications` (`corpusdiff`) derives the set
+from the `abstract`, `kind` and `derivation` of the pinned R4, R4B and R5 core
+packages, requires the function to agree with it for every definition in each
+package, logical models included (MetadataResource, which R4 holds only as a
+logical model, is covered by the next check instead), and requires the names a
+version lacks to be declared by no element, in the snapshot or the differential,
+of its non-logical definitions;
+`TestAbstractResourceTypesFollowTheModels` (`conformance`, run by CI) requires
+every type it reports, over the types the three models declare, to be Resource
+or a subtype, no concrete resource to be reported, and every element at every
+path the walk reaches, nested backbones included, whose declared type it
+reports to be declared Resource. As with the quantity types, the models expose no list
+of their types, so the walk is a best reach and the `corpusdiff` test is the
+exhaustive one, run locally, not in CI (FP-18, plan 035).
+
 **Without a model**, a plain element read from the resource is a FHIR
 primitive that carries the System type its JSON gives it, and is answered by
 that name: `birthDate.ofType(System.Date)` keeps it, `ofType(System.DateTime)`
