@@ -324,7 +324,7 @@ func fnUnion(_ *eval.Context, input types.Collection, args []interface{}) (types
 }
 
 // fnAs casts the input to a specific type.
-func fnAs(_ *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
+func fnAs(ctx *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
 	if len(args) == 0 {
 		return nil, eval.InvalidArgumentsError("as", 1, 0)
 	}
@@ -349,9 +349,16 @@ func fnAs(_ *eval.Context, input types.Collection, args []interface{}) (types.Co
 	}
 
 	// Filter elements by type
+	// Como el evaluador: desde R5 as() pide un solo item, y se comprueba antes
+	// de filtrar.
+	if err := ctx.CheckAsSingleton(input); err != nil {
+		return nil, err
+	}
+	// La comparación exacta por nombre no conocía los
+	// espacios de nombres ni la jerarquía.
 	result := types.Collection{}
 	for _, item := range input {
-		if item.Type() == typeName {
+		if ctx.CastMatches(item, typeName) {
 			result = append(result, item)
 		}
 	}
