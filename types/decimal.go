@@ -437,6 +437,19 @@ func (d Decimal) String() string {
 	return decimals.Format(d.value)
 }
 
+// StringForm devuelve el decimal como lo escribe toString(): la forma String de
+// FHIRPath, "(\+|-)?\d+(\.\d+)?", que no lleva exponente. Un decimal escrito
+// con exponente (1.5e2) se escribe plano con la escala de su valor (150), como
+// un Quantity escribe el suyo. Fuera del rango del motor el texto se conserva
+// tal como se escribió (plan 010): su forma plana no tiene cota de tamaño. Los
+// demás valores escriben String().
+func (d Decimal) StringForm() string {
+	if strings.ContainsAny(d.original, "eE") && InDecimalRange(d.value) {
+		return plainDecimalText(d.value)
+	}
+	return d.String()
+}
+
 // ImplicitPrecision returns the number of decimal places in this value, its
 // exponent applied and never below 0: "1.0" has precision 1, "1.00" 2, "42"
 // 0, "1.5e2" 0 and "1E-17" 17. It is LastPlace, clamped.

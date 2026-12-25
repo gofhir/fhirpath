@@ -433,10 +433,18 @@ func (q Quantity) String() string {
 // valueText renders the value keeping the scale it carries, so that a quantity
 // computed to a given precision presents it: 1.58650000 'cm', not 1.5865 'cm'.
 func (q Quantity) valueText() string {
-	if exponent := q.value.Exponent(); exponent < 0 {
-		return q.value.StringFixed(-exponent)
+	return plainDecimalText(q.value)
+}
+
+// plainDecimalText escribe un decimal sin exponente, con la escala que lleva:
+// 15.0 para 150E-1, 150 para 15E1. Lo comparten el valor de un Quantity y el
+// toString() de un Decimal escrito con exponente (FP-14), para que ambos
+// escriban lo mismo.
+func plainDecimalText(d decimal.Decimal) string {
+	if exponent := d.Exponent(); exponent < 0 {
+		return d.StringFixed(-exponent)
 	}
-	return decimals.Format(q.value)
+	return decimals.Format(d)
 }
 
 // calendarDurationUnits are the time-valued keywords the grammar accepts as an

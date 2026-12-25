@@ -205,7 +205,9 @@ in step), or bounding at the units always (reverses D1).
 
 - `toString()` of such a value keeps the text as written (`1.5e2`), as Java
   answers; fhirpath.js writes `150`. That is outside the Decimal form
-  `toDecimal()` reads (`'1.5e2'.toDecimal()` empty): FP-14, apart.
+  `toDecimal()` reads (`'1.5e2'.toDecimal()` empty): FP-14, apart. Done by
+  plan 039 (`docs/plans/039-decimal-tostring-exponent.md`): the plain form
+  within the engine's bound.
 - `precision()` over a Quantity (D2, FP-13), FP-11, FP-12, #238.
 
 ## Exit criterion

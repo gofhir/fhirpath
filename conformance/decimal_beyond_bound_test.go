@@ -352,7 +352,10 @@ func TestADecimalBeyondTheBoundIsHeldNotComputed(t *testing.T) {
 // references answer 0e2000 + 1 = 1.
 func TestAZeroWrittenBeyondTheBoundIsAZero(t *testing.T) {
 	checkBeyond(t, []beyondCase{
-		{"0e2000", held + ".toString()", "[String 0e2000]"},
+		// in range once read (its scale is taken within the bound), so its
+		// toString() is the String form, "(\+|-)?\d+(.\d+)?" (FHIRPath 2.0.0)
+		// and "(-)?#0.0#" (3.0.0), which has no exponent: plan 039
+		{"0e2000", held + ".toString()", "[String 0]"},
 		{"0e2000", held + " = 0", "[Boolean true]"},
 		{"0e2000", held + " + 1", "[Decimal 1]"},
 		{"0e2000", held + " * 2 = 0", "[Boolean true]"},
