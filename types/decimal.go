@@ -536,7 +536,11 @@ func (d Decimal) Negate() Decimal {
 
 	// Carry the original representation across, sign flipped, so that negation
 	// does not discard precision: -(120.50) must still present as -120.50.
-	if d.original != "" {
+	if d.original != "" && d.value.IsZero() {
+		// un cero no tiene signo (plan 040): la negación quita el signo escrito,
+		// "-0.00" y "+0.00" dan "0.00", y conserva los lugares
+		negated.original = strings.TrimLeft(d.original, "+-")
+	} else if d.original != "" {
 		negated.original = strings.TrimPrefix(d.original, "-")
 		if !strings.HasPrefix(d.original, "-") {
 			negated.original = "-" + negated.original

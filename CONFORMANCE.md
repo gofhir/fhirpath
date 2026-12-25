@@ -1904,6 +1904,58 @@ beyond it renders in full (FP-36, a follow-up).
 `join()` over Decimals is an engine extension (2.0.0 and 3.0.0 define `join()`
 over Strings) and keeps the text as written: `1.5e2`.
 
+## toString() of a negative zero
+
+Neither FHIRPath text speaks of the sign of a zero. The String forms,
+2.0.0's "`(\+|-)?\d+(.\d+)?`" and 3.0.0's "`(-)?#0.0#`", admit a sign and
+require none for zero, and a Decimal zero has none as a value
+(`(-0.0) = 0.0`, and `(-0.0).toString().toDecimal() = 0.0`): the text is
+silent, so the references decide (FP-11, plan 040). The engine reads by route:
+
+- **A negated zero writes no sign and keeps its places.** `(-0.0)` is `0.0`,
+  `(-0.00)` `0.00`, `-(-0.0)` `0.0`, and so does every route that carries the
+  negated value (`iif`, a seeded `aggregate`, a root or variable negated through
+  the API). The change is in `Decimal.Negate()`, the one caller of which is the
+  unary minus (`eval/operators.go`): for a zero it drops the whole sign run of
+  the carried text, so `-0.00` and `+0.00` negate to `0.00`; a non-zero value
+  keeps flipping its sign (`-1.5`, `-0.05`). `precision()`, the boundaries,
+  equality and arithmetic do not change; the growth measure of a negated zero
+  changes with its spelling (one byte less for `0.00`, none for `-0.00`, two for
+  `+0.00`).
+- **A zero written with a sign and no exponent keeps its spelling.** A resource
+  `valueDecimal: -0.00` is `-0.00` in `toString()`, as is the value of a Quantity
+  (`value.value`); the Quantity as a whole already wrote `0.00 'mg'`. Written
+  zeros with an exponent follow plan 039: `-0e-3` is `0.000`, `-0.0e5` `0`.
+- **A zero from a subtraction renders `0` and keeps its scale.** `(0.00 - 0.00)`
+  and its negation write `0` (FP-12, FP-15), while the value retains scale 2:
+  `precision()` is 2, its boundaries are `-0.00500000` and `0.00500000`, and
+  `(0.00 - 0.00).toQuantity()` is `0.00 '1'`. Rendering and retained scale are
+  separate: this is the subtraction's rendering, not a rule for every computed
+  zero (`(0.005).lowBoundary(2).toString()` is `0.00`).
+
+Measured with `make three-engine` (`difftest/batteries/negative-zero`, R4 and R5
+alike, `-raw`, byte for byte, not through `threeWayValue`, which equates `0.0`
+with `0`; HL7 validator 6.10.2 with `-jobs 2`, fhirpath.js 5.2.0 in its default
+JSON-number mode): on the 39 expressions, 78 rows, this engine writes what the
+validator writes on 74 rows, 37 of the 39 expressions (the other two: the
+validator refuses a negated `sum()`, `(-(0.00).sum())`, and writes `0.00` for
+`-(0.00 - 0.00)` where this engine writes `0`, the computed-places question of
+FP-12 and FP-15). The
+validator keeps the sign and places of a written zero (`-0.0`, `-0`, `-0.00`) and
+drops the sign of a negated one on every route, a negated resource value
+included, in R4 as in R5 (the R4 answer was unmeasured when the plan was
+approved, plan 040 C1). fhirpath.js in JSON-number mode loses every spelling
+(`0` for `-0.0`, `-0` and `-0.00` alike, JS-8 and JS-16), refuses to negate a
+resource value (`Unary - can only be applied to a number or Quantity`) and
+writes `0` for every Decimal zero, literal or computed; on the sign it agrees
+with this engine's negated zeros (no sign) and not with a written one. Its
+precise-decimal mode, which keeps `-0.00` for a resource zero, was probed in the
+plan's review, not in this battery. Expected answers, written by hand from the
+texts before the run: `difftest/negative_zero_tostring_test.go` (T4),
+`conformance/negative_zero_tostring_test.go` (T1, T2, T5) and
+`corpusdiff/negative_zero_tostring_test.go` (T3: the zero decimals of the
+official R4, R4B and R5 examples, 2, 2 and 3, with their sign rewrite).
+
 ## A resource's number is read by JSON's grammar
 
 RFC 8259 §6: "number = [ minus ] int [ frac ] [ exp ]", with "int = zero /

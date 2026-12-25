@@ -41,12 +41,16 @@ import (
 	"github.com/gofhir/models/r5/v2"
 )
 
+// rawAnswers: -raw, la respuesta cruda de cada motor por caso.
+var rawAnswers bool
+
 func main() {
 	corpusName := flag.String("corpus", "both", "which cases to run: r4, r5, both (the official suites), spec (this project's spec cases) or all")
 	withModel := flag.Bool("model", true, "supply each engine its FHIR model")
 	verbose := flag.Bool("v", false, "list every divergence rather than a summary")
 	battery := flag.String("battery", "", "compare a battery, resource<TAB>expression<TAB>version a line, across the engines")
 	jar := flag.String("java", os.Getenv("HL7_VALIDATOR_JAR"), "the HL7 validator's jar, to compare a battery against HL7's Java engine too")
+	flag.BoolVar(&rawAnswers, "raw", false, "with -battery, also print each engine's raw answer to every case, unnormalised")
 	jobs := flag.Int("jobs", 4, "how many Java runs at a time")
 	unpinned := flag.String("java-unpinned", "", "measure a jar that is not the pinned validator, given its digest (sha256:<hex>); its answers are marked and not citable")
 	fetch := flag.String("fetch-validator", "", "install the pinned HL7 validator in this directory and exit")

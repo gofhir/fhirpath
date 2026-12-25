@@ -60,7 +60,7 @@ var settingsCases = []struct{ expr, want string }{
 	{"(1.10 + 0).toString()", "[1.1]"},
 	{"(1.10).toString()", "[1.10]"},
 	{"(0.000).toString()", "[0.000]"},
-	{"(-0.0).toString()", "[-0.0]"},
+	{"(-0.0).toString()", "[0.0]"},
 	{"(10.0 * 10).toString()", "[100]"},
 	{"(1.0 * 1000).toString()", "[1000]"},
 	{"(3.14159).round(2).toString()", "[3.14]"},

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -289,6 +290,83 @@ func sameThreeWay(a, b answer) bool {
 	return true
 }
 
+// evaluateHereFn es el motor de este repo en la batería; las pruebas lo cambian.
+var evaluateHereFn = evaluateHere
+
+// sameRaw compares two answers as the engines wrote them, byte for byte:
+// 0.00 and 0 differ. Two errors are alike (their texts are each engine's own);
+// a Java answer is its line against the other's items joined by commas, an empty
+// line being an empty collection or a single empty string, as sameThreeWay reads it.
+func sameRaw(a, b answer) bool {
+	same, _ := rawCompare(a, b)
+	return same
+}
+
+// javaIndeterminate dice si la comparación cruda de una respuesta de Java con la
+// de otro motor no decide: la línea de Java une los elementos con comas, y una
+// línea con coma que coincide con la del otro es la de varias listas (Java a,b
+// coincide con ["a,b"] y con ["a","b"]); su acuerdo no se atribuye a un lado.
+func javaIndeterminate(a, b answer) bool {
+	_, indeterminate := rawCompare(a, b)
+	return indeterminate
+}
+
+// rawCompare es sameRaw con su segundo resultado: una línea de Java que coincide
+// con la del otro motor pero lleva una coma queda indeterminada (plan 040, ronda 3).
+func rawCompare(a, b answer) (same, indeterminate bool) {
+	if a.failed() || b.failed() {
+		return a.failed() && b.failed(), false
+	}
+	if b.isJava && !a.isJava {
+		a, b = b, a
+	}
+	if a.isJava && !b.isJava {
+		if a.javaLine == "" {
+			return len(b.Results) == 0 || len(b.Results) == 1 && b.Results[0] == "", false
+		}
+		same = a.javaLine == strings.Join(b.Results, ",")
+		return same, same && strings.Contains(a.javaLine, ",")
+	}
+	if len(a.Results) != len(b.Results) {
+		return false, false
+	}
+	for i := range a.Results {
+		if a.Results[i] != b.Results[i] {
+			return false, false
+		}
+	}
+	return true, false
+}
+
+// rawText writes an answer without ambiguity: each result a JSON string in a
+// JSON array, so ["a, b"] and ["a","b"] differ; Java's answer is the line it
+// wrote, quoted, as it came; an error is its first line.
+func rawText(a answer) string {
+	switch {
+	case a.failed():
+		return "error: " + firstLine(a.Error)
+	case a.isJava:
+		return "line " + strconv.Quote(a.javaLine)
+	}
+	items := a.Results
+	if items == nil {
+		items = []string{}
+	}
+	data, _ := json.Marshal(items)
+	return string(data)
+}
+
+// rawLine is one case's raw answers for -raw: an engine that did not run is
+// left out, and an unpinned jar's marker leads the line, as it leads every other
+// line that carries a Java answer.
+func rawLine(c batteryCase, ours, js, java answer, hasJava bool, mark string) string {
+	line := fmt.Sprintf("%sraw %s [%s]\t%s\there: %s\tfhirpath.js: %s", mark, c.ID, c.version, c.Expression, rawText(ours), rawText(js))
+	if hasJava {
+		line += "\tJava: " + rawText(java)
+	}
+	return line
+}
+
 // renderedLine renders items as threeWayValue does and joins them by commas,
 // as the Java engine writes them.
 func renderedLine(items []string) string {
@@ -361,14 +439,25 @@ func runBattery(path, jar, unpinned string, jobs int, verbose bool) error {
 		"Java alone differs (this engine = fhirpath.js)",
 		"the three differ",
 		"this engine and fhirpath.js differ",
+		"Java's agreement is indeterminate (its line holds a comma)",
+	}
+	// con -raw las respuestas se agrupan por igualdad exacta del texto: 0.00 y 0
+	// difieren (plan 040)
+	same := sameThreeWay
+	if rawAnswers {
+		same = sameRaw
 	}
 	agree := 0
 	for _, c := range cases {
-		ours := evaluateHere(c.testCase)
+		ours := evaluateHereFn(c.testCase)
 		theirs := js[c.ID]
+		if rawAnswers {
+			// la respuesta cruda de cada motor, sin pasar por threeWayValue (plan 040)
+			fmt.Println(rawLine(c, ours, theirs, java[c.ID], java != nil, mark))
+		}
 		label := fmt.Sprintf("%s [%s]", c.ID, c.version)
 		if java == nil {
-			if sameThreeWay(ours, theirs) {
+			if same(ours, theirs) {
 				agree++
 				continue
 			}
@@ -376,9 +465,12 @@ func runBattery(path, jar, unpinned string, jobs int, verbose bool) error {
 			continue
 		}
 		hl7 := java[c.ID]
-		hereJava, hereJS, javaJS := sameThreeWay(ours, hl7), sameThreeWay(ours, theirs), sameThreeWay(hl7, theirs)
+		hereJava, hereJS, javaJS := same(ours, hl7), same(ours, theirs), same(hl7, theirs)
 		var group string
 		switch {
+		case rawAnswers && !hereJS && (javaIndeterminate(ours, hl7) || javaIndeterminate(hl7, theirs)):
+			// Java escribe una línea unida por comas: no se culpa a un motor
+			group = order[5]
 		case hereJava && hereJS:
 			agree++
 			continue
