@@ -360,3 +360,7 @@ The R4 `Patient.id` is/ofType/as(system.String) error rows were already pinned.
   between versions.
 - Next: plan 018, as() before R5, which reuses `systemTypeSpecifier` and the
   tables.
+- Reversed by plan 038 (2026-12-24): after the R6 clarification, `ofType(System.X)`
+  keeps no FHIR primitive the model does not type as a System type
+  (`docs/plans/038-oftype-primitive-system-type-r6.md`). This plan is kept as the
+  history of its reading.

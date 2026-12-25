@@ -553,11 +553,13 @@ func TestAPrimitivesValueIsNotAChild(t *testing.T) {
 		{"Patient.birthDate.descendants().where($this is System.Date).count()", "[0]", "[0]"},
 		// A filter by value finds the primitive alone.
 		{"Patient.descendants().where($this = 'A').count()", "[1]", "[1]"},
-		// "ofType() does not have such restrictions - both of the following
-		// are valid: Patient.name.given.ofType(FHIR.string);
-		// Patient.name.given.ofType(System.string)": the primitives. The HL7
-		// validator answers 0, which #153 is to settle.
-		{"Patient.name.descendants().ofType(System.String).count()", "[3]", "[3]"},
+		// Build R6 (FHIR-53948, f9c7a1c): "Patient.name.given.ofType(System.String)
+		// // {} ; returns the empty set, as these are not System.String values"
+		// (plan 038, que revierte 017). Con modelo los primitivos son strings FHIR
+		// y no se conserva ninguno; sin él un elemento plano es el String que le da
+		// su JSON, y lo conserva ese nombre, como dice is(System.String).
+		{"Patient.name.descendants().ofType(System.String).count()", "[0]", "[3]"},
+		{"Patient.name.descendants().where($this is System.String).count()", "[0]", "[3]"},
 		// The value is still read by name.
 		{"Patient.birthDate.value", "[2000-01-01]", "[2000-01-01]"},
 		// A System value is only ever a System type.

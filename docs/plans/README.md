@@ -1,16 +1,15 @@
 # Resume point
 
-- **Active increment:** 037 (FP-35, `ofType(System.Quantity)` keeps no FHIR
-  item, as the R6 build clarifies: FHIR-53948), branch
-  `fp35-oftype-system-quantity`. Plan rewritten 2026-12-24 after the user's
-  decision (the text decides where explicit; the current build is read before
-  deciding or reporting): `docs/plans/037-oftype-system-quantity.md`. Round 1
-  on the first draft led to the R6 finding; rounds 2-3 on the rewrite: round 3
-  did not converge (G1-G5, plan §3c, each with a fix). Plan approved
-  2026-12-24 with G1-G5 applied. Implemented (Sonnet): N1-N9 killed (N1 re-run independently), battery re-run, `make check` green (plan §4). Code review round 1 (Codex): five findings accepted and fixed; N1-N12 killed (N11a re-run independently), `make check` green. Round 2: one medium (registry ordering test) fixed and verified with two mutants. Round 3 (Codex) converged 2026-12-24. **Next: the user's approval for commit, PR and merge.** Follow-ups: 017 review against the R6 clarification (own
-  increment); FHIR-53950 (calendar-units system in the Quantity mapping, own
-  increment). Pending the user's decision: the HL7 observation (031 §11), #248,
-  #249.
+- **Active increment:** 038 (017 reviewed after the R6 clarification: `ofType(System.X)` keeps no FHIR
+  primitive the model does not type as a System type), branch `oftype-primitive-system-type-r6`.
+  Plan drafted 2026-12-24 (prior review, probes, impact measured in a scratch copy):
+  `docs/plans/038-oftype-primitive-system-type-r6.md`. Round 1 (Codex): A1-A8 accepted (plan §3). User decided A1 (apply R6, reverse 017) and A4 (`fix:` with migration notes), plan §4. Round 2: B1-B5 accepted (plan §3b). Round 3 did not converge: C1-C3 (medium), fixes proposed in plan §3c. Plan approved 2026-12-24 with C1-C3 applied. Implemented (Sonnet): engine change, 16 tests rewritten, new tests T1-T4, battery 620/620 as the rules say, mutations M1-M13 killed (plan §5), `make check` green. Implementation verified by the orchestrator (`make check` green, an M2-style mutant killed). Code review round 1 (Codex): findings 1-7 fixed (plan §5, "Code review round 1"), mutations 16/16 killed, exhaustive corpus run passed, `make check` green; verified by the orchestrator (`make check` green, valueless-guard mutant killed by `TestOfTypeSystemTypeAValuelessTypedObjectIsDropped`). Code review round 2 (Codex): did not converge, one medium (corpus walker skips metadata-only primitives) and three low; all accepted. Fixed (plan §5, "Code review round 2"), mutations 18/18 killed. Round-2 fixes verified by the orchestrator (`make check` green; a keep-valueless mutant fails the corpus valueless floors). Code review round 3 (Codex): did not converge. Open: one medium (exhaustive corpus mode compares the aggregate `count["valueless"]` with a `sampled["valueless"]` counter never incremented, so `FHIRPATH_CORPUS_EXHAUSTIVE=1` always fails; confirmed by reading corpusdiff/oftype_primitive_system_type_test.go:161 and :217) and two low (plan §5 table and JAVA-17 still say `Patient.id` for the three R4 rows and "unqualified" for all 206; English comments in expected.py lines 14, 32, 49, 52). User decided 2026-12-25: fix without a fourth round. Round-3 fixes applied and verified by the orchestrator (`make check` green; a mutant making `exhaustiveGaps` return nil fails `TestExhaustiveGaps`). **Next: user approval for commit/PR/merge (`fix:` with migration notes).**
+  Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
+  system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
+  (031 §11), #248, #249.
+- **Merged:** 037 (FP-35, `ofType(System.Quantity)` keeps no FHIR item, FHIR-53948) merged 2026-12-24
+  as 83b12b4 (PR #288). Plan: `docs/plans/037-oftype-system-quantity.md` (plan: three rounds, the third
+  closed by the user's decision; code review converged in round 3).
 - **Merged:** 036 (FP-16, FHIR and System Quantities kept apart in is() and
   as()) merged 2026-12-24 as e472eba (PR #287). Plan:
   `docs/plans/036-quantity-system-type.md` (plan: three adversarial rounds,
