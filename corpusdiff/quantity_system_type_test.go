@@ -273,6 +273,9 @@ type placeVisitor struct {
 	object    func(declared, path string, inMeta bool)
 	leaf      func(el schemaElement, declared, path string, inMeta bool)
 	valueless func(el schemaElement, declared, path string, inMeta bool)
+	// token recibe el texto crudo de cada primitivo con valor, con su tipo
+	// declarado y su ruta (plan 039: el número JSON de un decimal)
+	token func(declared, path string, inMeta bool, raw []byte)
 }
 
 // hasValueAt dice si el primitivo x de raw tiene valor en la posición idx de un
@@ -325,6 +328,9 @@ func (s *quantitySchema) walkAll(raw []byte, owner, schemaPath, path string, inM
 			if itemType != jsonparser.Object {
 				if !meta && itemType != jsonparser.Null && v.leaf != nil {
 					v.leaf(el, code, itemPath, inMeta)
+				}
+				if !meta && itemType == jsonparser.Number && v.token != nil {
+					v.token(code, itemPath, inMeta, item)
 				}
 				return
 			}

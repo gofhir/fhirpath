@@ -1865,9 +1865,44 @@ negative exponent). Where the two agree, on a zero written with an exponent
 (`0e-3`, `0.0e5`: ±0.5), they agree from those two defects: here `0e-3`
 stands for [−0.0005, 0.0005] and `0.0e5` for [−5000, 5000].
 
-`toString()` still writes the text as held, `1.5e2`, as the validator does;
-fhirpath.js writes `150`. That text is no Decimal string `toDecimal()`
-reads back (FP-14).
+`toString()` of a Decimal written with an exponent is the String form of
+FHIRPath 2.0.0 ("`(\+|-)?\d+(.\d+)?`") and 3.0.0 ("`(-)?#0.0#`",
+"`3.14.toString()` returns `3.14`"), which has no exponent (FP-14, plan 039):
+`1.5e2` is `150`, `1.50e1` `15.0`, `1E-17` `0.00000000000000001`, `0e-3`
+`0.000`, `-1.5e2` `-150`. It writes the plain form at the scale the value
+carries, the rule `Quantity.valueText` already follows (one shared function),
+so `toString()` of a Decimal is the text of the Quantity's value for the same
+JSON number, and the text reads back through `toDecimal()` to an equal value of
+the same precision, for an input the decoder does not clamp: `0e-1001` is read
+at 1000 places, so its `precision()` is 1001 and what the text reads back is
+1000. The HL7 validator writes the text as held (`1.5e2`), against both texts
+(JAVA-23); fhirpath.js writes a JavaScript number, `150`, and `15` for
+`1.50e1`, having lost the places (JS-8's cause). Compared byte for byte over the
+62 `toString()` rows of `difftest/batteries/decimal-exponent` (R4 and R5, 31
+values), this engine's answer is fhirpath.js's on 34 rows and the validator's on
+10 (the same 4 for both: plain values; the other 6 are the out-of-range and
+no-exponent texts), and neither's on 22: `1E-17` is `1E-17` there and `1e-17` in
+fhirpath.js, `1.0e0` is `1.0e0` and `1`, `0e-3` `0e-3` and `0`; the rule this
+engine chose is the Quantity's, the scale the value carries. Texts without an exponent
+(`007.50` and `.5` through `NewDecimal`, `-0.0`) and computed values are as
+before.
+
+**Followed from the text, with one deviation.** Beyond the engine's bound
+(`InDecimalRange`: `1e1000`, `1e-1001`, `1e-20000000`) `toString()` keeps the
+text as written, as plan 010 decided (#236) and as the validator answers, and
+`convertsToString()` is true: the text's String form of such a value is a
+string of unbounded size (`1e-20000000` is twenty million characters from
+eleven bytes of input), which a value held as written beyond the bound does
+not write out. That text does not read back through `toDecimal()`. A FHIR
+Quantity beyond the bound answers empty, as before; an API System.Quantity
+beyond it renders in full (FP-36, a follow-up).
+
+`Decimal.String()` is unchanged: it is the API's rendering
+(`EvaluateToStrings`, `Collection.String()`), what `trace()` logs, what
+`join()` writes over Decimals, and the collection-growth size measure
+(`eval/collection_growth.go`), which must stay as cheap as the text is long.
+`join()` over Decimals is an engine extension (2.0.0 and 3.0.0 define `join()`
+over Strings) and keeps the text as written: `1.5e2`.
 
 ## A resource's number is read by JSON's grammar
 

@@ -502,3 +502,9 @@ o.json	(Observation.component[0].value - -Observation.component[0].value).lowBou
 o.json	(Observation.component[0].value - -Observation.component[0].value).lowBoundary()	5.0.0
 o.json	(Observation.component[0].value.value mod Observation.component[0].value.value).lowBoundary()	4.0.1
 o.json	(Observation.component[0].value.value mod Observation.component[0].value.value).lowBoundary()	5.0.0
+o.json	Observation.component[24].value.value.toString()	4.0.1
+o.json	Observation.component[24].value.value.toString()	5.0.0
+o.json	Observation.component[25].value.value.toString()	4.0.1
+o.json	Observation.component[25].value.value.toString()	5.0.0
+o.json	Observation.component[26].value.value.toString()	4.0.1
+o.json	Observation.component[26].value.value.toString()	5.0.0

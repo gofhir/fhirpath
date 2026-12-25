@@ -432,6 +432,10 @@ func fnToString(_ *eval.Context, input types.Collection, _ []interface{}) (types
 	if !convertsToString(input[0]) {
 		return types.Collection{}, nil
 	}
+	// Un Decimal escrito con exponente se escribe en la forma plana del String
+	if d, ok := input[0].(types.Decimal); ok {
+		return types.Collection{types.NewString(d.StringForm())}, nil
+	}
 	return types.Collection{types.NewString(input[0].String())}, nil
 }
 

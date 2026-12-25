@@ -114,7 +114,8 @@ var settingsCases = []struct{ expr, want string }{
 	{"value.toQuantity('g').toString()", "[0.0015 'g']"},
 	{"component.value.ofType(decimal).sum().toString()", "[152.5]"},
 	{"component.value.ofType(decimal).avg()", "[38.125]"},
-	{"component[1].value.toString()", "[1e2]"},
+	// la forma String de 2.0.0 y 3.0.0 no lleva exponente (plan 039)
+	{"component[1].value.toString()", "[100]"},
 	{"(component[1].value * 10).toString()", "[1000]"},
 	{"component[1].value * 10 = 1000", "[true]"},
 	{"component[2].value.round(-1)", "[50]"},
