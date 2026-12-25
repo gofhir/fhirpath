@@ -212,36 +212,6 @@ func TestRegistryOfTypeKeepsNoFHIRQuantity(t *testing.T) {
 	}
 }
 
-// TestOfTypeSystemQuantityLeaves017Alone es el T1d (E7): hasta que se revise el
-// plan 017, ofType(System.String) conserva los primitivos FHIR (017 D1/D5) y
-// ofType(System.Quantity) no conserva ningún Quantity FHIR: la inconsistencia es
-// deliberada, en todos los modos.
-func TestOfTypeSystemQuantityLeaves017Alone(t *testing.T) {
-	for _, mode := range membershipModes() {
-		t.Run(mode.name, func(t *testing.T) {
-			for _, tt := range []struct{ resource, expr, want string }{
-				{oftypeFixturePatient, "Patient.name.given.ofType(System.String).count()", "[3]"},
-				{oftypeFixturePatient, "Patient.name.given.ofType(System.string).count()", "[3]"},
-				{oftypeFixturePatient, "Patient.name.given.ofType(FHIR.string).count()", "[3]"},
-				{oftypeFixturePatient, "Patient.name.given.ofType(System.Integer).count()", "[0]"},
-				{oftypeFixturePatient, "Patient.name.given.ofType(System.Any).count()", "[3]"},
-				{oftypeFixtureObs, "Observation.value.ofType(System.Quantity).count()", "[0]"},
-				{oftypeFixtureObs, "Observation.value.ofType(Quantity).count()", "[1]"},
-				// sin modelo, las pruebas por ruta: la clave de la elección y la
-				// forma del JSON
-				{sysFixtureCondition, "Condition.onset.ofType(System.Quantity).count()", "[0]"},
-				{sysFixtureCondition, "Condition.onset.ofType(Quantity).count()", "[1]"},
-				{sysFixtureMedReq, "MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(System.Quantity).count()", "[0]"},
-				{sysFixtureMedReq, "MedicationRequest.dispenseRequest.expectedSupplyDuration.ofType(Quantity).count()", "[1]"},
-			} {
-				if got := evalOrFatal(t, mode.model, tt.resource, tt.expr); got != tt.want {
-					t.Errorf("%s = %s, want %s", tt.expr, got, tt.want)
-				}
-			}
-		})
-	}
-}
-
 // TestOfTypeSystemQuantityIsMetamorphic es el T3: sobre los ítems FHIR,
 // x.ofType(System.Quantity) = x.where($this.is(System.Quantity)) =
 // x.as(System.Quantity); sobre los Quantity del sistema, ofType los conserva.
@@ -282,6 +252,26 @@ func TestOfTypeSystemQuantityBuildExcerpts(t *testing.T) {
 		return
 	}
 	text := normalizeQuote(string(data))
+	// Plan 038: el texto de R5 en que se apoya la lectura elegida para R4, R4B y
+	// R5. No dice el resultado del segundo ejemplo ("valid" puede ser "no lanza
+	// error"); un cambio de la frase debe fallar aquí.
+	r5, err := os.ReadFile(filepath.Join("testdata", "spec-cases", ".spec", "fhir-r5.txt"))
+	if err != nil {
+		if os.Getenv("SPEC_SOURCES_REQUIRED") != "" {
+			t.Fatalf("SPEC_SOURCES_REQUIRED is set and %v (run scripts/spec-sources.py)", err)
+		}
+		t.Logf("R5 excerpts not checked: fhir-r5.txt has not been downloaded (make spec-sources)")
+	} else {
+		r5text := normalizeQuote(string(r5))
+		for _, excerpt := range []string{
+			"that ofType() does not have such restrictions - both of the following are valid: Patient.name.given.ofType(FHIR.string); Patient.name.given.ofType(System.string);",
+			"Patient.name.given.is(System.string).not();",
+		} {
+			if !strings.Contains(r5text, normalizeQuote(excerpt)) {
+				t.Errorf("fhir-r5 does not contain %q", excerpt)
+			}
+		}
+	}
 	for _, excerpt := range []string{
 		"FHIR-53948 : Clarification in Using FHIR Types in Expressions",
 		"FHIR-53950 : Use of FHIR Quantity - clarification on units systems and internal representation",

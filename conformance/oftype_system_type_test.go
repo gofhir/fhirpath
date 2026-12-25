@@ -12,54 +12,24 @@ import (
 	"github.com/gofhir/fhirpath"
 )
 
-// ofType(S), where S names a System type, keeps a FHIR primitive exactly when
-// the specification's conversion table maps the primitive's FHIR type to S
-// (plan 017, D1). The tables below are written out from the texts; they are
-// not read from the engine, whose own tables TestConversionTable checks
-// against the pinned texts.
+// ofType(S), con S un tipo System que no sea Any, no conserva ningún primitivo
+// FHIR: un filtro de tipo no exige un tipo System, así que el motor no convierte
+// nada, y un primitivo FHIR "is not a System.String value" (plan 038). El build R6
+// de la página de FHIR, FHIR-53948, commit f9c7a1c, anota los dos ejemplos del
+// "both of the following are valid" de R5:
 //
-// R4 and R4B fhirpath.html, 2.9.1.2: "The evaluation engine will
-// automatically convert the value of FHIR types representing primitives to
-// FHIRPath types when they are used in expressions according to the following
-// mapping:" followed by the rows below. R5 fhirpath.html, 2.1.9.1.2, is the
-// same table without sid, and with FHIR.integer64 mapped to System.Long.
-// canonical, url and xhtml are named by neither, so convert to no System type.
-var conversionR4 = map[string][]string{
-	"Boolean":  {"boolean"},
-	"String":   {"string", "uri", "code", "oid", "id", "uuid", "sid", "markdown", "base64Binary"},
-	"Integer":  {"integer", "unsignedInt", "positiveInt"},
-	"Long":     {},
-	"Decimal":  {"decimal"},
-	"Date":     {},
-	"DateTime": {"date", "dateTime", "instant"},
-	"Time":     {"time"},
-}
-
-var conversionR5 = map[string][]string{
-	"Boolean":  {"boolean"},
-	"String":   {"string", "uri", "code", "oid", "id", "uuid", "markdown", "base64Binary"},
-	"Integer":  {"integer", "unsignedInt", "positiveInt"},
-	"Long":     {"integer64"},
-	"Decimal":  {"decimal"},
-	"Date":     {},
-	"DateTime": {"date", "dateTime", "instant"},
-	"Time":     {"time"},
-}
-
-var systemTypeOrder = []string{"Boolean", "String", "Integer", "Long", "Decimal", "Date", "DateTime", "Time"}
-
-// conversionFor is the table of a version, R4B's the R4 one.
-func conversionFor(version string) map[string][]string {
-	if version == "r5" {
-		return conversionR5
-	}
-	return conversionR4
-}
-
-// converts reports whether the version's table maps the FHIR type to S.
-func converts(version, fhirType, system string) bool {
-	return slices.Contains(conversionFor(version)[system], fhirType)
-}
+//	Patient.name.given.ofType(FHIR.string)   // returns all the given names (as they are fhir strings)
+//	Patient.name.given.ofType(System.String) // {} ; returns the empty set, as these are not System.String values
+//
+// R4, R4B y R5 no dicen el resultado del segundo (R4 y R4B lo dicen de as()):
+// aplicar el de R6 es la lectura elegida por el proyecto (CONFORMANCE.md), que
+// revierte las respuestas de la tabla de conversión del plan 017. Toda
+// expectativa de abajo sale de ese texto, nunca del motor; las tablas de
+// conversión las ata al texto de cada versión TestConversionTable.
+// Quantity está en la lista: un primitivo FHIR tampoco es un System.Quantity
+// (revisión de código del plan 038). El Quantity sin calificar conserva su sentido
+// FHIR (plan 037) y tampoco conserva ningún primitivo.
+var systemTypeOrder = []string{"Boolean", "String", "Integer", "Long", "Decimal", "Date", "DateTime", "Time", "Quantity"}
 
 // spellings are the ways a System type is asked for: qualified, unqualified
 // as FHIRPath capitalizes its types, and qualified in lower case, as R5 writes
@@ -122,31 +92,31 @@ func primitiveChoices(version string) []string {
 	return out
 }
 
-// A choice carries its FHIR type from its key, so every primitive the version
-// allows in value[x] is answered by the table, in the three spellings. With
-// no model the R4 table applies (plan 017, D2).
-func TestOfTypeSystemTypeAChoiceIsAnsweredByTheTable(t *testing.T) {
+// Una elección lleva su tipo FHIR por su clave, y un primitivo FHIR no es un
+// valor System: todo primitivo que la versión admite en value[x] lo suelta todo
+// tipo System, en las tres ortografías, en R4, R4B, R5 y sin modelo (plan 038, H1 y
+// H3; la elección sin modelo se tipa por su clave, como la lee is()). El control: el
+// nombre FHIR conserva el ítem.
+func TestOfTypeSystemTypeAChoiceKeepsNoFHIRPrimitive(t *testing.T) {
 	for _, version := range []string{"r4", "r4b", "r5", "no model"} {
 		choices := primitiveChoices(version)
-		tableVersion := version
 		if version == "no model" {
 			choices = primitiveChoices("r4")
-			tableVersion = "r4"
 		}
 		if len(choices) < 15 {
 			t.Fatalf("%s: %d primitives in Extension.value", version, len(choices))
 		}
 		doc := choiceDocument(t, choices)
 		for _, typ := range choices {
+			control := fmt.Sprintf("Patient.extension.where(url='u/%s').value.ofType(%s)", typ, typ)
+			if got := countOf(doc, control, versionOptions(version)...); got != "[Integer 1]" {
+				t.Errorf("%s: %s = %s, want 1: the FHIR name keeps the item", version, control, got)
+			}
 			for _, system := range systemTypeOrder {
-				want := "[Integer 1]"
-				if !converts(tableVersion, typ, system) {
-					want = "[Integer 0]"
-				}
 				for _, spelling := range spellings(system) {
 					expr := fmt.Sprintf("Patient.extension.where(url='u/%s').value.ofType(%s)", typ, spelling)
-					if got := countOf(doc, expr, versionOptions(version)...); got != want {
-						t.Errorf("%s: %s = %s, want %s (%s to %s)", version, expr, got, want, typ, system)
+					if got := countOf(doc, expr, versionOptions(version)...); got != "[Integer 0]" {
+						t.Errorf("%s: %s = %s, want 0 (R6 f9c7a1c: %s is no %s value)", version, expr, got, typ, system)
 					}
 				}
 			}
@@ -178,10 +148,10 @@ var plainFixtures = []struct{ fhirType, doc, expr string }{
 	{"xhtml", `{"resourceType":"Patient","text":{"status":"generated","div":"<div xmlns=\"http://www.w3.org/1999/xhtml\">x</div>"}}`, "Patient.text.`div`"},
 }
 
-// A plain element read with a model has the FHIR type its definition gives it,
-// and the table answers it. The fixture's type is checked first, by type(),
-// which does not go through ofType.
-func TestOfTypeSystemTypePlainElementsAreAnsweredByTheTable(t *testing.T) {
+// Un elemento plano leído con modelo tiene el tipo FHIR que le da su definición,
+// y ningún tipo System lo conserva. El tipo del fixture se comprueba antes, con
+// type(), que no pasa por ofType, y el nombre FHIR es el control que conserva.
+func TestOfTypeSystemTypePlainElementsKeepNoFHIRPrimitive(t *testing.T) {
 	for _, version := range []string{"r4", "r4b", "r5"} {
 		opts := versionOptions(version)
 		for _, fx := range plainFixtures {
@@ -189,15 +159,14 @@ func TestOfTypeSystemTypePlainElementsAreAnsweredByTheTable(t *testing.T) {
 				t.Errorf("%s: %s.type().name = %s, want the fixture's type %s", version, fx.expr, got, fx.fhirType)
 				continue
 			}
+			if got := countOf(fx.doc, fx.expr+".ofType("+fx.fhirType+")", opts...); got != "[Integer 1]" {
+				t.Errorf("%s: %s.ofType(%s) = %s, want 1", version, fx.expr, fx.fhirType, got)
+			}
 			for _, system := range systemTypeOrder {
-				want := "[Integer 1]"
-				if !converts(version, fx.fhirType, system) {
-					want = "[Integer 0]"
-				}
 				for _, spelling := range spellings(system) {
 					expr := fx.expr + ".ofType(" + spelling + ")"
-					if got := countOf(fx.doc, expr, opts...); got != want {
-						t.Errorf("%s: %s = %s, want %s (%s to %s)", version, expr, got, want, fx.fhirType, system)
+					if got := countOf(fx.doc, expr, opts...); got != "[Integer 0]" {
+						t.Errorf("%s: %s = %s, want 0 (R6 f9c7a1c: %s is no %s value)", version, expr, got, fx.fhirType, system)
 					}
 				}
 			}
@@ -205,45 +174,61 @@ func TestOfTypeSystemTypePlainElementsAreAnsweredByTheTable(t *testing.T) {
 	}
 }
 
-// The examples of the text, verbatim. R5 fhirpath.html 2.1.9.1.2: "Note that
-// ofType() does not have such restrictions - both of the following are valid:
-// Patient.name.given.ofType(FHIR.string); Patient.name.given.ofType(System.string);".
-// R4 and R4B say it of as(), so ofType follows the same rule here (plan 017).
+// Los ejemplos del texto. R5 fhirpath.html 2.1.9.1.2: "Note that ofType()
+// does not have such restrictions - both of the following are valid:
+// Patient.name.given.ofType(FHIR.string); Patient.name.given.ofType(System.string);",
+// que no dice el resultado del segundo. El build R6 los anota: el primero
+// "returns all the given names (as they are fhir strings)", el segundo "{} ;
+// returns the empty set, as these are not System.String values" (f9c7a1c).
+// El plan 038 aplica esa respuesta a R4, R4B y R5. Sin modelo un elemento plano se
+// tipa por su JSON, String, y lo conserva ese nombre System (017 D6, H3).
 func TestOfTypeSystemTypeTheSpecificationExamples(t *testing.T) {
 	const doc = `{"resourceType":"Patient","name":[{"given":["Ewout","E"]}]}`
-	for _, version := range []string{"r4", "r4b", "r5", "no model"} {
+	for _, version := range []string{"r4", "r4b", "r5"} {
 		opts := versionOptions(version)
-		for _, expr := range []string{
-			"Patient.name.given.ofType(FHIR.string)",
-			"Patient.name.given.ofType(System.string)",
+		for _, tt := range []struct{ expr, want string }{
+			{"Patient.name.given.ofType(FHIR.string)", "[Integer 2]"},
+			{"Patient.name.given.ofType(System.string)", "[Integer 0]"},
+			{"Patient.name.given.ofType(System.String)", "[Integer 0]"},
 		} {
-			if got := countOf(doc, expr, opts...); got != "[Integer 2]" {
-				t.Errorf("%s: %s = %s, want both given names", version, expr, got)
+			if got := countOf(doc, tt.expr, opts...); got != tt.want {
+				t.Errorf("%s: %s = %s, want %s", version, tt.expr, got, tt.want)
 			}
+		}
+	}
+	for _, tt := range []struct{ expr, want string }{
+		{"Patient.name.given.ofType(FHIR.string)", "[Integer 2]"},
+		{"Patient.name.given.ofType(System.string)", "[Integer 2]"},
+	} {
+		if got := countOf(doc, tt.expr); got != tt.want {
+			t.Errorf("no model: %s = %s, want %s", tt.expr, got, tt.want)
 		}
 	}
 }
 
-// ofType over a collection that mixes types keeps the items whose FHIR type
-// maps to S, whatever the collection holds beside them.
+// ofType sobre una colección que mezcla primitivos FHIR de todo tipo no conserva
+// ninguno bajo un tipo System, y conserva cada uno bajo su propio nombre FHIR.
 func TestOfTypeSystemTypeAMixedCollection(t *testing.T) {
 	const doc = `{"resourceType":"Patient","active":true,"gender":"male","birthDate":"1970-01-01",` +
 		`"name":[{"family":"F","given":["G"]}],"telecom":[{"rank":2}],` +
 		`"meta":{"lastUpdated":"2020-01-01T00:00:00Z","profile":["http://example.org/p"]},` +
 		`"implicitRules":"urn:r","multipleBirthInteger":3}`
-	want := map[string][]string{
-		"Boolean":  {"boolean"},
-		"String":   {"code", "string", "string", "uri"},
-		"Integer":  {"integer", "positiveInt"},
-		"Long":     {},
-		"Decimal":  {},
-		"Date":     {},
-		"DateTime": {"date", "instant"},
-		"Time":     {},
-	}
 	for _, version := range []string{"r4", "r4b", "r5"} {
 		for _, system := range systemTypeOrder {
 			result, err := fhirpath.MustCompile("Patient.descendants().ofType(System."+system+")").
+				EvaluateWithOptions([]byte(doc), versionOptions(version)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result) != 0 {
+				t.Errorf("%s: descendants().ofType(System.%s) holds %d items, want none", version, system, len(result))
+			}
+		}
+		for fhirType, want := range map[string][]string{
+			"code": {"code"}, "date": {"date"}, "instant": {"instant"}, "boolean": {"boolean"},
+			"string": {"string", "string"}, "uri": {"uri"}, "positiveInt": {"positiveInt"}, "canonical": {"canonical"},
+		} {
+			result, err := fhirpath.MustCompile("Patient.descendants().ofType("+fhirType+")").
 				EvaluateWithOptions([]byte(doc), versionOptions(version)...)
 			if err != nil {
 				t.Fatal(err)
@@ -252,16 +237,16 @@ func TestOfTypeSystemTypeAMixedCollection(t *testing.T) {
 			for _, item := range result {
 				got = append(got, item.Type())
 			}
-			sort.Strings(got)
-			if !slices.Equal(got, want[system]) {
-				t.Errorf("%s: descendants().ofType(System.%s) holds %v, want %v", version, system, got, want[system])
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: descendants().ofType(%s) holds %v, want %v", version, fhirType, got, want)
 			}
 		}
 	}
 }
 
-// The item kept is the FHIR primitive itself: it keeps its FHIR type and its
-// extensions, and is not the System value it converts to.
+// El ítem que conserva un nombre FHIR es el primitivo FHIR mismo: guarda su tipo
+// FHIR y lo que lleva su elemento _x. Un nombre System no conserva nada de él
+// (plan 038).
 func TestOfTypeSystemTypeTheItemKeptKeepsItsTypeAndExtensions(t *testing.T) {
 	const doc = `{"resourceType":"Patient","birthDate":"1970-01-01","gender":"male",` +
 		`"_birthDate":{"extension":[{"url":"http://example.org/e","valueString":"x"}]},` +
@@ -269,11 +254,14 @@ func TestOfTypeSystemTypeTheItemKeptKeepsItsTypeAndExtensions(t *testing.T) {
 	for _, version := range []string{"r4", "r4b", "r5"} {
 		opts := versionOptions(version)
 		for _, tt := range []struct{ expr, want string }{
-			{"Patient.birthDate.ofType(System.DateTime).type().name", "[String date]"},
-			{"Patient.birthDate.ofType(System.DateTime).extension.value", "[string x]"},
-			{"Patient.gender.ofType(System.String).type().name", "[String code]"},
-			{"Patient.gender.ofType(System.string).extension.value", "[string y]"},
-			{"Patient.gender.ofType(String).extension.count()", "[Integer 1]"},
+			{"Patient.birthDate.ofType(date).type().name", "[String date]"},
+			{"Patient.birthDate.ofType(FHIR.date).extension.value", "[string x]"},
+			{"Patient.gender.ofType(code).type().name", "[String code]"},
+			{"Patient.gender.ofType(FHIR.code).extension.value", "[string y]"},
+			{"Patient.gender.ofType(code).extension.count()", "[Integer 1]"},
+			{"Patient.birthDate.ofType(System.DateTime).extension.value", "[]"},
+			{"Patient.gender.ofType(System.string).extension.value", "[]"},
+			{"Patient.gender.ofType(String).extension.count()", "[Integer 0]"},
 		} {
 			if got := evaluateRendered(doc, tt.expr, opts...); got != tt.want {
 				t.Errorf("%s: %s = %s, want %s", version, tt.expr, got, tt.want)
@@ -282,60 +270,109 @@ func TestOfTypeSystemTypeTheItemKeptKeepsItsTypeAndExtensions(t *testing.T) {
 	}
 }
 
-// R5 fhirpath.html 2.1.9.1.2 maps FHIR.integer64 to System.Long (plan 017, D4):
-// the item kept is the FHIR primitive and needs no Long value, so
-// ofType(System.Long) keeps it from R5 on, and ofType(System.Integer) drops it.
-// R4 and R4B name no integer64.
+// R5 fhirpath.html 2.1.9.1.2 manda FHIR.integer64 a System.Long, pero desde el
+// plan 038 ningún operador de tipo convierte: ofType(System.Long) y
+// ofType(System.Integer) sueltan el primitivo en toda versión, y el nombre FHIR lo
+// conserva desde R5. R4 y R4B no nombran integer64.
 func TestOfTypeSystemTypeInteger64(t *testing.T) {
 	const doc = `{"resourceType":"Patient","extension":[{"url":"u","valueInteger64":"9007199254740993"}]}`
 	for _, tt := range []struct{ expr, want string }{
-		{"Patient.extension.value.ofType(System.Long).count()", "[Integer 1]"},
-		{"Patient.extension.value.ofType(System.long).count()", "[Integer 1]"},
+		{"Patient.extension.value.ofType(System.Long).count()", "[Integer 0]"},
+		{"Patient.extension.value.ofType(System.long).count()", "[Integer 0]"},
 		{"Patient.extension.value.ofType(System.Integer).count()", "[Integer 0]"},
 		{"Patient.extension.value.ofType(integer64).count()", "[Integer 1]"},
+		{"Patient.extension.value.type().name", "[String integer64]"},
 	} {
 		if got := evaluateRendered(doc, tt.expr, versionOptions("r5")...); got != tt.want {
 			t.Errorf("r5: %s = %s, want %s", tt.expr, got, tt.want)
 		}
 	}
-	// Before R5 and with no model, the R4 table has no integer64 row. Under an
-	// R4 or R4B model valueInteger64 is no choice of Extension.value[x] at all,
-	// so the key is not read as a value and nothing is kept either.
+	// Con un modelo R4 o R4B valueInteger64 no es una elección de Extension.value[x],
+	// así que la clave no se lee como valor; sin modelo es una elección tipada por su
+	// clave, integer64, y ningún tipo System la conserva.
 	for _, version := range []string{"r4", "r4b", "no model"} {
 		for _, expr := range []string{
 			"Patient.extension.value.ofType(System.Long).count()",
 			"Patient.extension.value.ofType(System.Integer).count()",
 		} {
 			if got := evaluateRendered(doc, expr, versionOptions(version)...); got != "[Integer 0]" {
-				t.Errorf("%s: %s = %s, want 0: the R4 table has no integer64 row", version, expr, got)
+				t.Errorf("%s: %s = %s, want 0", version, expr, got)
 			}
 		}
 	}
 }
 
-// Plan 017, D4b: an element the model types as a System type (Element.id; R4's
-// Resource.id) has no FHIR type to look up, and keeps the System-name match it
-// had, so name.id.ofType(System.String) keeps the value. R4B and R5 type
-// Resource.id as id, and the table maps id to System.String: the same answer.
+// Plan 038, H2: un elemento que el modelo tipa como System no tiene tipo
+// primitivo FHIR, y se responde por el tipo que el motor le da, como lo hace is():
+// con un modelo que nombra el tipo FHIR (FHIRTypes), por el
+// structuredefinition-fhir-type de la definición, y un "string" sigue siendo
+// System.String (CONFORMANCE.md, "Resource.id, Element.id and Extension.url"). Cada
+// oráculo es la extensión de esa ruta en los paquetes núcleo fijados, leída con un
+// script al escribir el test: Resource.id y HumanName.id son string en R4 e id en
+// R4B y R5; Patient.contact.id y Observation.component.id son string en toda
+// versión; Extension.url es uri; string.id es string. Un modelo sin FHIRTypes los
+// lee todos como System.String. El nombre System se canoniza primero (017 D4d), así
+// que System.string responde como System.String.
 func TestOfTypeSystemTypeItemsTypedByASystemName(t *testing.T) {
-	const doc = `{"resourceType":"Patient","id":"p1","name":[{"id":"n1","family":"F"}]}`
-	for _, version := range []string{"r4", "r4b", "r5"} {
-		opts := versionOptions(version)
-		for _, tt := range []struct{ expr, want string }{
-			{"Patient.name.id.ofType(System.String).toString()", "[String n1]"},
-			{"Patient.name.id.ofType(System.string).toString()", "[String n1]"},
-			{"Patient.name.id.ofType(String).toString()", "[String n1]"},
-			{"Patient.name.id.ofType(System.Integer)", "[]"},
-			{"Patient.name.id.ofType(System.DateTime)", "[]"},
-			{"Patient.id.ofType(System.String).toString()", "[String p1]"},
-			{"Patient.id.ofType(System.Integer)", "[]"},
-		} {
-			if got := evaluateRendered(doc, tt.expr, opts...); got != tt.want {
-				t.Errorf("%s: %s = %s, want %s", version, tt.expr, got, tt.want)
+	const doc = `{"resourceType":"Patient","id":"p1","name":[{"id":"n1","family":"F"}],"gender":"male","_gender":{"id":"g1"},` +
+		`"contact":[{"id":"c1"}],"extension":[{"url":"http://example.org/x","valueString":"v"}]}`
+	const obs = `{"resourceType":"Observation","status":"final","code":{"text":"c"},"component":[{"id":"k1","code":{"text":"d"}}]}`
+	type oracle struct{ r4, r4b, r5 bool } // kept by System.String
+	paths := []struct {
+		resource, expr string
+		kept           oracle
+	}{
+		{doc, "Patient.id", oracle{true, false, false}},
+		{doc, "Patient.name.id", oracle{true, false, false}},
+		{doc, "Patient.contact.id", oracle{true, true, true}},
+		{doc, "Patient.gender.id", oracle{true, true, true}},
+		{doc, "Patient.extension.url", oracle{false, false, false}},
+		{obs, "Observation.component.id", oracle{true, true, true}},
+	}
+	type mode struct {
+		name  string
+		model fhirpath.Model
+		keeps func(oracle) bool
+		all   bool // a model without FHIRTypes: every path is System.String
+	}
+	modes := make([]mode, 0, 2*len(versionModels))
+	for _, v := range versionModels {
+		modes = append(modes,
+			mode{v.name, v.model, func(o oracle) bool {
+				return map[string]bool{"r4": o.r4, "r4b": o.r4b, "r5": o.r5}[v.name]
+			}, false},
+			mode{v.name + " without FHIRTypes", baseModel{v.model}, nil, true})
+	}
+	for _, m := range modes {
+		for _, p := range paths {
+			want := "[Integer 1]"
+			if !m.all && !m.keeps(p.kept) {
+				want = "[Integer 0]"
+			}
+			for _, name := range []string{"System.String", "System.string", "String"} {
+				expr := fmt.Sprintf("%s.ofType(%s).count()", p.expr, name)
+				if got := evaluateRendered(p.resource, expr, fhirpath.WithModel(m.model)); got != want {
+					t.Errorf("%s: %s = %s, want %s", m.name, expr, got, want)
+				}
+			}
+			// ofType sigue a is(): el nombre canónico, la misma respuesta
+			isExpr := fmt.Sprintf("%s.where($this.is(System.String)).count()", p.expr)
+			if got := evaluateRendered(p.resource, isExpr, fhirpath.WithModel(m.model)); got != want {
+				t.Errorf("%s: %s = %s, want %s", m.name, isExpr, got, want)
+			}
+			for _, other := range []string{"System.Integer", "System.DateTime", "System.Boolean"} {
+				expr := fmt.Sprintf("%s.ofType(%s).count()", p.expr, other)
+				if got := evaluateRendered(p.resource, expr, fhirpath.WithModel(m.model)); got != "[Integer 0]" {
+					t.Errorf("%s: %s = %s, want 0", m.name, expr, got)
+				}
 			}
 		}
 	}
 }
+
+// baseModel oculta todo salvo la interfaz Model, así que no implementa
+// FHIRTypes: un elemento tipado System se lee como el tipo System.
+type baseModel struct{ fhirpath.Model }
 
 // Plan 017, D4c: a primitive written with only its element has no value to
 // convert, so ofType(System.X) drops it; ofType(date) and ofType(System.Any)
@@ -376,9 +413,16 @@ func TestOfTypeSystemTypeSpelling(t *testing.T) {
 	const spellingDoc = `{"resourceType":"Patient","id":"p1","gender":"male"}`
 	for _, version := range []string{"r4", "r4b", "r5", "no model"} {
 		opts := versionOptions(version)
+		// El nombre ignora mayúsculas, así que cada ortografía es el mismo filtro: con
+		// modelo no conserva ningún code FHIR (plan 038), sin él el elemento plano es el
+		// String que le da su JSON (017 D6, H3).
+		wantGender := "[Integer 0]"
+		if version == "no model" {
+			wantGender = "[Integer 1]"
+		}
 		for _, name := range []string{"System.String", "System.string", "System.STRING", "System.sTrInG"} {
-			if got := countOf(doc, "Patient.gender.ofType("+name+")", opts...); got != "[Integer 1]" {
-				t.Errorf("%s: ofType(%s) = %s, want 1: the name ignores case", version, name, got)
+			if got := countOf(doc, "Patient.gender.ofType("+name+")", opts...); got != wantGender {
+				t.Errorf("%s: ofType(%s) = %s, want %s: the name ignores case", version, name, got, wantGender)
 			}
 		}
 		for _, name := range []string{"system.String", "SYSTEM.String"} {
@@ -456,10 +500,28 @@ func TestOfTypeSystemTypeWithNoModel(t *testing.T) {
 		{"Patient.gender.ofType(System.String).count()", "[Integer 1]"},
 		{"Patient.active.ofType(System.Boolean).count()", "[Integer 1]"},
 		{"Patient.telecom.rank.ofType(System.Integer).count()", "[Integer 1]"},
-		{"Patient.extension.where(url='d').value.ofType(System.DateTime).count()", "[Integer 1]"},
+		// una elección es un primitivo FHIR del tipo que nombra su clave, y todo nombre
+		// System lo suelta, como is(System.X) es false de él (plan 038, H3)
+		{"Patient.extension.where(url='d').value.ofType(System.DateTime).count()", "[Integer 0]"},
 		{"Patient.extension.where(url='d').value.ofType(System.Date).count()", "[Integer 0]"},
+		{"Patient.extension.where(url='d').value.is(System.DateTime)", "[Boolean false]"},
+		{"Patient.extension.where(url='d').value.ofType(date).count()", "[Integer 1]"},
 		{"Patient.extension.where(url='w').value.ofType(System.String).count()", "[Integer 0]"},
-		{"Patient.extension.where(url='c').value.ofType(System.String).count()", "[Integer 1]"},
+		{"Patient.extension.where(url='c').value.ofType(System.String).count()", "[Integer 0]"},
+		{"Patient.extension.where(url='c').value.ofType(code).count()", "[Integer 1]"},
+		// la misma clave alcanzada por nombre es un elemento plano tipado por su JSON,
+		// String (A3): se conserva, como is(System.String) es true de él
+		{"Patient.extension.valueCode.ofType(System.String).count()", "[Integer 1]"},
+		{"Patient.extension.valueCode.is(System.String)", "[Boolean true]"},
+		{"Patient.extension.where(url='c').first().value.ofType(System.String).count()", "[Integer 0]"},
+		{"Patient.extension.where(url='c').first().value.is(System.String)", "[Boolean false]"},
+		{"Patient.extension.where(url='c').value.ofType(System.Any).count()", "[Integer 1]"},
+		// descendants() alcanza una elección por su clave, como extension.valueCode: un
+		// elemento plano tipado por su JSON. Los String son meta.profile, gender, las tres
+		// urls, y valueUrl y valueCode (valueDate es un Date).
+		{"Patient.descendants().ofType(System.String).count()", "[Integer 7]"},
+		{"Patient.descendants().where($this.is(System.String)).count()", "[Integer 7]"},
+		{"Patient.descendants().ofType(System.Boolean).count()", "[Integer 1]"},
 	} {
 		if got := evaluateRendered(doc, tt.expr); got != tt.want {
 			t.Errorf("no model: %s = %s, want %s", tt.expr, got, tt.want)
@@ -532,23 +594,24 @@ func TestOfTypeSystemTypeUnchangedAnswers(t *testing.T) {
 	}
 }
 
-// Metamorphic: for a singleton FHIR primitive X, X.ofType(S) is either X
-// itself or empty, before R5 and from R5 on, and the order of the keys of the
-// resource changes nothing.
+// Para un primitivo FHIR singleton X, X.ofType(S) es vacío para todo tipo System
+// S, antes de R5 y desde R5, y el orden de las claves del recurso no cambia nada.
+// La expectativa sale de la regla (plan 038, H1), no de evaluar X.
 func TestOfTypeSystemTypeKeepsTheItemOrNothing(t *testing.T) {
 	for _, version := range []string{"r4", "r5"} {
 		opts := versionOptions(version)
 		for _, fx := range plainFixtures {
-			whole := evaluateRendered(fx.doc, fx.expr, opts...)
 			reordered := reverseKeys(t, fx.doc)
 			for _, system := range systemTypeOrder {
 				expr := fx.expr + ".ofType(System." + system + ")"
 				got := evaluateRendered(fx.doc, expr, opts...)
-				if got != "[]" && got != whole {
-					t.Errorf("%s: %s = %s, want [] or %s", version, expr, got, whole)
+				// la regla (plan 038, H1): ningún tipo System conserva un primitivo
+				// FHIR, así que la respuesta esperada es vacía y la cuenta 0
+				if got != "[]" {
+					t.Errorf("%s: %s = %s, want []", version, expr, got)
 				}
-				if count := evaluateRendered(fx.doc, expr+".count()", opts...); (got == whole) != (count == "[Integer 1]") {
-					t.Errorf("%s: %s kept %s but counts %s", version, expr, got, count)
+				if count := evaluateRendered(fx.doc, expr+".count()", opts...); count != "[Integer 0]" {
+					t.Errorf("%s: %s counts %s, want 0", version, expr, count)
 				}
 				if again := evaluateRendered(reordered, expr, opts...); again != got {
 					t.Errorf("%s: %s = %s, but %s with the keys reversed", version, expr, got, again)

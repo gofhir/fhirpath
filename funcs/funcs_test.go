@@ -1,6 +1,7 @@
 package funcs
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gofhir/fhirpath/eval"
@@ -663,26 +664,44 @@ func TestFilteringFunctions(t *testing.T) {
 		}
 	})
 
-	// The registry's ofType answers as an expression's does (plan 017, D7): a
-	// FHIR code converts to System.String (R4 fhirpath.html §2.9.1.2), and a
-	// date to System.DateTime, not to System.Date.
-	t.Run("ofType by the System type a FHIR primitive converts to", func(t *testing.T) {
+	// El ofType del registro responde como el de una expresión (plan 017, D7, y
+	// plan 038): ningún tipo System conserva un primitivo FHIR, un code ni un
+	// date, como dice el build R6 (FHIR-53948, f9c7a1c: ofType(System.String) es
+	// {}, "as these are not System.String values"); sus nombres FHIR los
+	// conservan, y un valor System lo conserva su tipo System, en el orden de la
+	// entrada.
+	t.Run("ofType keeps no FHIR primitive by a System type", func(t *testing.T) {
 		fn, _ := Get("ofType")
 
 		input := types.Collection{
 			types.NewStringWithFHIRType("male", "code"),
+			types.NewString("plain"),
 			types.NewStringWithFHIRType("1990-01-01", "date"),
+			types.NewString("last"),
 		}
 		for _, tt := range []struct {
 			typeName string
-			want     int
-		}{{"System.String", 1}, {"String", 1}, {"System.DateTime", 1}, {"System.Date", 0}} {
+			want     []string
+		}{
+			{"System.String", []string{"plain", "last"}},
+			{"System.string", []string{"plain", "last"}},
+			{"String", []string{"plain", "last"}},
+			{"System.DateTime", nil},
+			{"System.Date", nil},
+			{"code", []string{"male"}},
+			{"FHIR.date", []string{"1990-01-01"}},
+			{"System.Any", []string{"male", "plain", "1990-01-01", "last"}},
+		} {
 			result, err := fn.Fn(ctx, input, []interface{}{tt.typeName})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.Count() != tt.want {
-				t.Errorf("ofType(%s) kept %d, want %d", tt.typeName, result.Count(), tt.want)
+			got := make([]string, 0, len(result))
+			for _, item := range result {
+				got = append(got, item.String())
+			}
+			if !slices.Equal(got, append([]string{}, tt.want...)) {
+				t.Errorf("ofType(%s) kept %v, want %v", tt.typeName, got, tt.want)
 			}
 		}
 	})

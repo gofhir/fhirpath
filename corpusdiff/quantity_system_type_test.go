@@ -163,6 +163,9 @@ type quantitySchema struct {
 type schemaElement struct {
 	types      []string
 	contentRef string
+	// fhirType es la extensión structuredefinition-fhir-type del primer tipo,
+	// vacía donde no la hay (plan 038)
+	fhirType string
 }
 
 // loadQuantitySchema lee los StructureDefinition de recursos y tipos de dato, y
@@ -184,7 +187,11 @@ func loadQuantitySchema(t *testing.T, coreDir string) *quantitySchema {
 				Path             string `json:"path"`
 				ContentReference string `json:"contentReference"`
 				Type             []struct {
-					Code string `json:"code"`
+					Code      string `json:"code"`
+					Extension []struct {
+						URL      string `json:"url"`
+						ValueURL string `json:"valueUrl"`
+					} `json:"extension"`
 				} `json:"type"`
 			} `json:"element"`
 		} `json:"snapshot"`
@@ -208,10 +215,19 @@ func loadQuantitySchema(t *testing.T, coreDir string) *quantitySchema {
 		els := map[string]schemaElement{}
 		for _, el := range sd.Snapshot.Element {
 			codes := make([]string, 0, len(el.Type))
-			for _, ty := range el.Type {
+			fhirType := ""
+			for i, ty := range el.Type {
 				codes = append(codes, ty.Code)
+				if i != 0 {
+					continue
+				}
+				for _, ext := range ty.Extension {
+					if strings.HasSuffix(ext.URL, "/structuredefinition-fhir-type") {
+						fhirType = ext.ValueURL
+					}
+				}
 			}
-			els[el.Path] = schemaElement{codes, el.ContentReference}
+			els[el.Path] = schemaElement{codes, el.ContentReference, fhirType}
 		}
 		schema.elements[sd.Name] = els
 	}
@@ -243,16 +259,55 @@ func loadQuantitySchema(t *testing.T, coreDir string) *quantitySchema {
 // declarado es Quantity o una especialización suya, con su ruta FHIRPath
 // indexada desde la raíz.
 func (s *quantitySchema) walkResource(data []byte, found func(declared, path string)) {
+	s.walkResourceWith(data, &placeVisitor{object: func(declared, path string, _ bool) { found(declared, path) }})
+}
+
+// placeVisitor recibe los lugares que el recorrido halla: object, un objeto
+// cuyo tipo declarado es Quantity o una especialización suya; leaf, un valor
+// que no es un objeto (un primitivo), con su elemento y su tipo declarado
+// (plan 038). inMeta dice si el lugar está bajo los metadatos _x de un primitivo.
+// valueless recibe, una vez por posición, el primitivo que solo tiene _x (sin
+// valor en x: ausente, o null en un arreglo), con su ruta (revisión de código,
+// ronda 2).
+type placeVisitor struct {
+	object    func(declared, path string, inMeta bool)
+	leaf      func(el schemaElement, declared, path string, inMeta bool)
+	valueless func(el schemaElement, declared, path string, inMeta bool)
+}
+
+// hasValueAt dice si el primitivo x de raw tiene valor en la posición idx de un
+// arreglo (idx >= 0) o como singleton (idx < 0): un valor que no es null.
+func hasValueAt(raw []byte, x string, idx int) bool {
+	value, dt, _, err := jsonparser.Get(raw, x)
+	if err != nil {
+		return false
+	}
+	if dt != jsonparser.Array {
+		return idx < 0 && dt != jsonparser.Null
+	}
+	i, has := 0, false
+	if _, err := jsonparser.ArrayEach(value, func(_ []byte, itemType jsonparser.ValueType, _ int, _ error) {
+		if i == idx && itemType != jsonparser.Null {
+			has = true
+		}
+		i++
+	}); err != nil {
+		return false
+	}
+	return has
+}
+
+func (s *quantitySchema) walkResourceWith(data []byte, v *placeVisitor) {
 	rt, err := jsonparser.GetString(data, "resourceType")
 	if err != nil || s.elements[rt] == nil {
 		return
 	}
-	s.walk(data, rt, rt, rt, found)
+	s.walkAll(data, rt, rt, rt, false, v)
 }
 
-// walk camina un objeto cuyos elementos se declaran bajo schemaPath en el tipo
-// owner, y que la navegación alcanza por path.
-func (s *quantitySchema) walk(raw []byte, owner, schemaPath, path string, found func(string, string)) {
+// walkAll camina un objeto cuyos elementos se declaran bajo schemaPath en el tipo
+// owner, y que la navegación alcanza por path; llama a v por cada lugar hallado.
+func (s *quantitySchema) walkAll(raw []byte, owner, schemaPath, path string, inMeta bool, v *placeVisitor) {
 	els := s.elements[owner]
 	jsonparser.ObjectEach(raw, func(keyBytes, value []byte, dt jsonparser.ValueType, _ int) error {
 		key := string(keyBytes)
@@ -266,45 +321,51 @@ func (s *quantitySchema) walk(raw []byte, owner, schemaPath, path string, found 
 		if !ok {
 			return nil
 		}
-		visit := func(item []byte, itemType jsonparser.ValueType, itemPath string) {
+		visit := func(item []byte, itemType jsonparser.ValueType, itemPath string, idx int) {
 			if itemType != jsonparser.Object {
+				if !meta && itemType != jsonparser.Null && v.leaf != nil {
+					v.leaf(el, code, itemPath, inMeta)
+				}
 				return
 			}
 			if meta {
-				s.walk(item, "Element", "Element", itemPath, found)
+				if v.valueless != nil && !hasValueAt(raw, strings.TrimPrefix(key, "_"), idx) {
+					v.valueless(el, code, itemPath, inMeta)
+				}
+				s.walkAll(item, "Element", "Element", itemPath, true, v)
 				return
 			}
-			if s.quantity[code] {
-				found(code, itemPath)
+			if s.quantity[code] && v.object != nil {
+				v.object(code, itemPath, inMeta)
 			}
 			switch {
 			case el.contentRef != "":
 				// #Questionnaire.item: los hijos se declaran bajo esa ruta
 				ref := strings.TrimPrefix(el.contentRef, "#")
 				root, _, _ := strings.Cut(ref, ".")
-				s.walk(item, root, ref, itemPath, found)
+				s.walkAll(item, root, ref, itemPath, inMeta, v)
 			case code == "BackboneElement" || code == "Element":
-				s.walk(item, owner, schemaPath+"."+key, itemPath, found)
+				s.walkAll(item, owner, schemaPath+"."+key, itemPath, inMeta, v)
 			case code == "Resource" || code == "DomainResource":
 				// recurso embebido: Bundle.entry.resource, contained, Parameters
 				if rt, err := jsonparser.GetString(item, "resourceType"); err == nil && s.elements[rt] != nil {
-					s.walk(item, rt, rt, itemPath, found)
+					s.walkAll(item, rt, rt, itemPath, inMeta, v)
 				}
 			default:
 				if s.elements[code] != nil {
-					s.walk(item, code, code, itemPath, found)
+					s.walkAll(item, code, code, itemPath, inMeta, v)
 				}
 			}
 		}
-		itemPath := path + "." + base
+		itemPath := path + "." + pathSegment(base)
 		if dt == jsonparser.Array {
 			i := 0
 			jsonparser.ArrayEach(value, func(item []byte, itemType jsonparser.ValueType, _ int, _ error) {
-				visit(item, itemType, fmt.Sprintf("%s[%d]", itemPath, i))
+				visit(item, itemType, fmt.Sprintf("%s[%d]", itemPath, i), i)
 				i++
 			})
 		} else {
-			visit(value, dt, itemPath)
+			visit(value, dt, itemPath, -1)
 		}
 		return nil
 	})
@@ -334,4 +395,15 @@ func resolveKey(els map[string]schemaElement, path, key string) (el schemaElemen
 		}
 	}
 	return schemaElement{}, "", "", false
+}
+
+// pathSegment escribe un nombre de elemento como lo exige la gramática: los que
+// chocan con una palabra clave de FHIRPath (div, contains...) van entre
+// comillas invertidas.
+func pathSegment(name string) string {
+	switch name {
+	case "div", "mod", "in", "contains", "and", "or", "xor", "implies", "is", "as":
+		return "`" + name + "`"
+	}
+	return name
 }

@@ -443,6 +443,29 @@ published R4 or R5 text.
 > Measured with `difftest/batteries/quantity-type-operators` in
 > github.com/gofhir/fhirpath (plan 037).
 
+### Widened to primitives by plan 038 (2026-12-24, still NOT published)
+
+The same divergence holds for FHIR primitives, which the build states
+explicitly, so the draft above widens to them; the status is unchanged (held until
+R6 is published or the user decides). The title becomes **`ofType(System.X)`
+keeps FHIR items (primitives, and a Quantity), unlike `is()`, `as()` and the HL7
+Java engine**, and this block is added after the Quantity example:
+
+> ```
+> Patient.name.given.ofType(System.String)       // the given names, kept
+> Patient.name.given.is(System.String)           // false
+> Patient.name.given.as(System.String)           // {}
+> Patient.birthDate.ofType(System.DateTime)      // the date, kept by the conversion table
+> ```
+>
+> The R6 build annotates exactly this example,
+> `Patient.name.given.ofType(System.String) // {} ; returns the empty set, as
+> these are not System.String values` (FHIR-53948, commit f9c7a1c), and the HL7
+> Java engine answers so. R5's sentence ("both of the following are valid") states
+> no result, so this is a divergence from the R6 reading, not a defect against R4
+> or R5. Measured with `difftest/batteries/oftype-system-type` (620 rows) in
+> github.com/gofhir/fhirpath (plan 038).
+
 ### Code review round 2 (Codex, 2026-12-24)
 
 Fixes 1–5 of round 1 closed, each re-checked with its round-1 mutant. One

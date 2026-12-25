@@ -87,8 +87,11 @@ func TestOfTypeFunction(t *testing.T) {
 		}
 	})
 
-	t.Run("ofType filters by String", func(t *testing.T) {
-		result, err := fhirpath.Evaluate(observationWithString, "Observation.value.ofType(String)")
+	// Build R6 (FHIR-53948, f9c7a1c; plan 038): ofType(System.String) sobre un
+	// string FHIR es {}, "as these are not System.String values"; el nombre FHIR
+	// lo conserva.
+	t.Run("ofType filters by string", func(t *testing.T) {
+		result, err := fhirpath.Evaluate(observationWithString, "Observation.value.ofType(string)")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -96,6 +99,16 @@ func TestOfTypeFunction(t *testing.T) {
 			t.Fatal("expected non-empty result")
 		}
 		assertStringResult(t, result, "Normal findings")
+	})
+
+	t.Run("ofType(String) keeps no FHIR string", func(t *testing.T) {
+		result, err := fhirpath.Evaluate(observationWithString, "Observation.value.ofType(String)")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !result.Empty() {
+			t.Fatalf("expected empty result, got %v", result)
+		}
 	})
 
 	t.Run("ofType returns empty for non-matching type", func(t *testing.T) {
@@ -1034,18 +1047,24 @@ func TestOfTypePolymorphic(t *testing.T) {
 	}{
 		// A polymorphic field name states the element's FHIR type, and FHIR
 		// writes primitive type names in lower camel case: valueDateTime holds a
-		// dateTime, which is a distinct type from System.DateTime.
+		// dateTime, que es un tipo distinto de System.DateTime. Build R6
+		// (FHIR-53948, f9c7a1c; plan 038): ofType(System.String) "returns the
+		// empty set, as these are not System.String values", así que ningún nombre
+		// System conserva un primitivo FHIR, y el nombre FHIR sí.
 		{
-			name:      "ofType(DateTime) on valueDateTime",
+			name:      "ofType(DateTime) on valueDateTime is empty",
 			resource:  `{"resourceType":"Observation","valueDateTime":"2023-02-08"}`,
 			expr:      "Observation.value.ofType(DateTime)",
+			wantCount: 0,
+		},
+		{
+			name:      "ofType(dateTime) on valueDateTime",
+			resource:  `{"resourceType":"Observation","valueDateTime":"2023-02-08"}`,
+			expr:      "Observation.value.ofType(dateTime)",
 			wantCount: 1,
 			wantFirst: "2023-02-08",
 			wantType:  "dateTime",
 		},
-		// R4 and R4B fhirpath.html 2.9.1.2, R5 2.1.9.1.2: FHIR.date converts to
-		// System.DateTime, not to System.Date, so ofType(Date) drops a date and
-		// ofType(DateTime) keeps it (plan 017, D1).
 		{
 			name:      "ofType(Date) on valueDate is empty",
 			resource:  `{"resourceType":"Observation","valueDate":"2023-06-15"}`,
@@ -1053,17 +1072,29 @@ func TestOfTypePolymorphic(t *testing.T) {
 			wantCount: 0,
 		},
 		{
-			name:      "ofType(DateTime) on valueDate",
+			name:      "ofType(DateTime) on valueDate is empty",
 			resource:  `{"resourceType":"Observation","valueDate":"2023-06-15"}`,
 			expr:      "Observation.value.ofType(DateTime)",
+			wantCount: 0,
+		},
+		{
+			name:      "ofType(date) on valueDate",
+			resource:  `{"resourceType":"Observation","valueDate":"2023-06-15"}`,
+			expr:      "Observation.value.ofType(date)",
 			wantCount: 1,
 			wantFirst: "2023-06-15",
 			wantType:  "date",
 		},
 		{
-			name:      "ofType(Time) on valueTime",
+			name:      "ofType(Time) on valueTime is empty",
 			resource:  `{"resourceType":"Observation","valueTime":"18:12:00"}`,
 			expr:      "Observation.value.ofType(Time)",
+			wantCount: 0,
+		},
+		{
+			name:      "ofType(time) on valueTime",
+			resource:  `{"resourceType":"Observation","valueTime":"18:12:00"}`,
+			expr:      "Observation.value.ofType(time)",
 			wantCount: 1,
 			wantFirst: "18:12:00",
 			wantType:  "time",
@@ -1077,9 +1108,15 @@ func TestOfTypePolymorphic(t *testing.T) {
 			wantType:  "instant",
 		},
 		{
-			name:      "ofType(String) on valueString still works",
+			name:      "ofType(String) on valueString is empty",
 			resource:  `{"resourceType":"Observation","valueString":"hello"}`,
 			expr:      "Observation.value.ofType(String)",
+			wantCount: 0,
+		},
+		{
+			name:      "ofType(string) on valueString still works",
+			resource:  `{"resourceType":"Observation","valueString":"hello"}`,
+			expr:      "Observation.value.ofType(string)",
 			wantCount: 1,
 			wantFirst: "hello",
 			wantType:  "string",

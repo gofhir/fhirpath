@@ -1663,34 +1663,38 @@ func (c *Context) OfTypeMatches(item types.Value, typeName string) bool {
 	if c != nil {
 		model = c.model
 	}
-	return ofTypeMatches(item, typeName, model, c.enforcesR5Rules())
+	return ofTypeMatches(item, typeName, model)
 }
 
-// ofTypeMatches decides one item for ofType().
+// ofTypeMatches decide un ítem para ofType().
 //
-// Asked for a System type, a FHIR primitive is kept exactly when the
-// specification's conversion table maps its FHIR type to it. FHIRPath defines
-// ofType() as the items "of the given type or a subclass thereof", and the
-// FHIR page says that, unlike is(), ofType() "does not have such
-// restrictions": both ofType(FHIR.string) and ofType(System.string) are valid.
-// The item kept is the FHIR primitive itself, with its type and extensions.
-// Un ítem FHIR complejo pedido con un nombre System no se conserva (plan
-// 037): un filtro de tipo no aplica conversión, como lo dice el build R6.
-// Every other question, and every other item, is answered as castMatches does.
-func ofTypeMatches(item types.Value, typeName string, model Model, r5 bool) bool {
-	// A FHIR primitive is never a System.<name that is no System type>: the
-	// FHIR namespace is FHIR, so System.code names nothing it could be.
+// Pedido un tipo System que no sea Any, un primitivo FHIR se conserva solo si
+// el tipo que el motor le da es ese tipo System: el que lee is(), con el nombre
+// System canonizado antes (017 D4d). No se aplica conversión: un filtro de tipo
+// no exige un tipo System, así que los primitivos FHIR siguen siendo valores
+// FHIR, como dice el build R6 de la página de FHIR (FHIR-53948, commit f9c7a1c:
+// ofType(System.String) over given names is {}, "as these are not
+// System.String values"). Plan 038, que revierte la tabla del plan 017. Un
+// primitivo que el modelo tipa como System (Element.id, el Resource.id de R4) o
+// que ningún modelo tipó se responde por ese tipo, igual que is(). Un ítem FHIR
+// complejo pedido con un nombre System no se conserva (plan 037). Toda otra
+// pregunta, y todo otro ítem, se responde como castMatches.
+func ofTypeMatches(item types.Value, typeName string, model Model) bool {
+	// Un primitivo FHIR nunca es un System.<nombre que no es tipo System>: el
+	// espacio FHIR es FHIR, así que System.code no nombra nada que pueda ser.
 	if _, system := systemTypeSpecifier(typeName); !system &&
 		strings.HasPrefix(typeName, "System.") && types.IsFHIRPrimitive(item) {
 		return false
 	}
 	if system, ok := systemTypeSpecifier(typeName); ok && system != types.TypeNameAny {
-		// A primitive written with only its element has no value to convert.
+		// Un primitivo escrito solo con su elemento no tiene valor que
+		// comparar, aunque un objeto tipado a mano lleve un nombre System como
+		// tipo (NewObjectValueWithType(..., "String")): no coincide.
 		if types.IsValueless(item) {
 			return false
 		}
 		if types.IsFHIRPrimitive(item) {
-			return primitiveConvertsTo(item.Type(), system, r5)
+			return item.Type() == system
 		}
 	}
 	// Plan 037 (FP-35): un ítem complejo leído del recurso — un Quantity FHIR, un
@@ -1705,20 +1709,6 @@ func ofTypeMatches(item types.Value, typeName string, model Model, r5 bool) bool
 		actualType = obj.Type()
 	}
 	return castMatches(item, actualType, typeName, model)
-}
-
-// primitiveConvertsTo reports whether a FHIR primitive of the given type
-// converts to the System type.
-//
-// A primitive the model types as a System type — Element.id, and R4's
-// Resource.id — or that no model typed, a plain element read with none, has no
-// FHIR type to look up, and is answered by its System name.
-func primitiveConvertsTo(fhirType, system string, r5 bool) bool {
-	if types.IsSystemTypeName(fhirType) {
-		return strings.EqualFold(fhirType, system)
-	}
-	converted, ok := primitiveConversion(r5)[fhirType]
-	return ok && converted == system
 }
 
 // systemTypeSpellings are the System types a type specifier can name, as
@@ -1752,7 +1742,9 @@ func systemTypeSpecifier(typeName string) (string, bool) {
 // primitive to a System type, "according to the following mapping" (R4 and R4B
 // 2.9.1.2, R5 2.1.9.1.2), keyed by FHIR type. canonical, url and xhtml are in
 // neither. The Quantity row, a complex type, is not a primitive's.
-// TestConversionTable holds both to the pinned texts.
+// TestConversionTable holds both to the pinned texts. Desde el plan 038 ningún
+// operador de tipo las lee: son la correspondencia de la especificación para
+// los releases fijados (R4, R4B, R5), no una regla de ofType().
 var (
 	r4Conversion = map[string]string{
 		"boolean": types.TypeNameBoolean,
@@ -1792,7 +1784,8 @@ func primitiveConversion(r5 bool) map[string]string {
 // "String", "date" to "DateTime". r5 true selects the R5 table (R5 and later),
 // false the R4 one, which R4B shares. It exists for the conformance test that
 // holds each table to the pinned texts of the specification, and is not meant
-// for callers evaluating expressions.
+// for callers evaluating expressions. No type operator (is, as, ofType) reads
+// it since plan 038; it is the mapping of the pinned releases, kept as data.
 func PrimitiveConversion(r5 bool) map[string]string {
 	return maps.Clone(primitiveConversion(r5))
 }
