@@ -1,0 +1,84 @@
+# toString() of a Decimal zero written or negated with a sign (FP-11, plan 040): literals,
+# double negation, iif, a seeded aggregate, a negated sum() and a computed zero, then a
+# resource decimal (d.json, Patient.extension[i].valueDecimal) and a Quantity value
+# (o.json, component[i].valueQuantity.value) of -0.0, -0, -0.00 and 0.00, as written,
+# negated, double-negated and through iif: resource<TAB>expression<TAB>version.
+# Compared byte for byte (not through threeWayValue); results: plan 040 section 5.
+p.json	(-0.0).toString()	4.0.1
+p.json	(-0.0).toString()	5.0.0
+p.json	(-0.00).toString()	4.0.1
+p.json	(-0.00).toString()	5.0.0
+p.json	(-0).toString()	4.0.1
+p.json	(-0).toString()	5.0.0
+p.json	(-(-0.0)).toString()	4.0.1
+p.json	(-(-0.0)).toString()	5.0.0
+p.json	(-(0.00)).toString()	4.0.1
+p.json	(-(0.00)).toString()	5.0.0
+p.json	iif(true, -0.00, 1).toString()	4.0.1
+p.json	iif(true, -0.00, 1).toString()	5.0.0
+p.json	(1).aggregate($total, -0.00).toString()	4.0.1
+p.json	(1).aggregate($total, -0.00).toString()	5.0.0
+p.json	(-(0.00).sum()).toString()	4.0.1
+p.json	(-(0.00).sum()).toString()	5.0.0
+p.json	(-(0.00 - 0.00)).toString()	4.0.1
+p.json	(-(0.00 - 0.00)).toString()	5.0.0
+p.json	(-0.0 'mg').toString()	4.0.1
+p.json	(-0.0 'mg').toString()	5.0.0
+p.json	(-0.5).toString()	4.0.1
+p.json	(-0.5).toString()	5.0.0
+d.json	Patient.extension[0].value.toString()	4.0.1
+d.json	Patient.extension[0].value.toString()	5.0.0
+d.json	(-Patient.extension[0].value).toString()	4.0.1
+d.json	(-Patient.extension[0].value).toString()	5.0.0
+d.json	(-(-Patient.extension[0].value)).toString()	4.0.1
+d.json	(-(-Patient.extension[0].value)).toString()	5.0.0
+d.json	iif(true, -Patient.extension[0].value, 1).toString()	4.0.1
+d.json	iif(true, -Patient.extension[0].value, 1).toString()	5.0.0
+o.json	Observation.component[0].value.value.toString()	4.0.1
+o.json	Observation.component[0].value.value.toString()	5.0.0
+o.json	(-Observation.component[0].value.value).toString()	4.0.1
+o.json	(-Observation.component[0].value.value).toString()	5.0.0
+o.json	Observation.component[0].value.toString()	4.0.1
+o.json	Observation.component[0].value.toString()	5.0.0
+d.json	Patient.extension[1].value.toString()	4.0.1
+d.json	Patient.extension[1].value.toString()	5.0.0
+d.json	(-Patient.extension[1].value).toString()	4.0.1
+d.json	(-Patient.extension[1].value).toString()	5.0.0
+d.json	(-(-Patient.extension[1].value)).toString()	4.0.1
+d.json	(-(-Patient.extension[1].value)).toString()	5.0.0
+d.json	iif(true, -Patient.extension[1].value, 1).toString()	4.0.1
+d.json	iif(true, -Patient.extension[1].value, 1).toString()	5.0.0
+o.json	Observation.component[1].value.value.toString()	4.0.1
+o.json	Observation.component[1].value.value.toString()	5.0.0
+o.json	(-Observation.component[1].value.value).toString()	4.0.1
+o.json	(-Observation.component[1].value.value).toString()	5.0.0
+o.json	Observation.component[1].value.toString()	4.0.1
+o.json	Observation.component[1].value.toString()	5.0.0
+d.json	Patient.extension[2].value.toString()	4.0.1
+d.json	Patient.extension[2].value.toString()	5.0.0
+d.json	(-Patient.extension[2].value).toString()	4.0.1
+d.json	(-Patient.extension[2].value).toString()	5.0.0
+d.json	(-(-Patient.extension[2].value)).toString()	4.0.1
+d.json	(-(-Patient.extension[2].value)).toString()	5.0.0
+d.json	iif(true, -Patient.extension[2].value, 1).toString()	4.0.1
+d.json	iif(true, -Patient.extension[2].value, 1).toString()	5.0.0
+o.json	Observation.component[2].value.value.toString()	4.0.1
+o.json	Observation.component[2].value.value.toString()	5.0.0
+o.json	(-Observation.component[2].value.value).toString()	4.0.1
+o.json	(-Observation.component[2].value.value).toString()	5.0.0
+o.json	Observation.component[2].value.toString()	4.0.1
+o.json	Observation.component[2].value.toString()	5.0.0
+d.json	Patient.extension[3].value.toString()	4.0.1
+d.json	Patient.extension[3].value.toString()	5.0.0
+d.json	(-Patient.extension[3].value).toString()	4.0.1
+d.json	(-Patient.extension[3].value).toString()	5.0.0
+d.json	(-(-Patient.extension[3].value)).toString()	4.0.1
+d.json	(-(-Patient.extension[3].value)).toString()	5.0.0
+d.json	iif(true, -Patient.extension[3].value, 1).toString()	4.0.1
+d.json	iif(true, -Patient.extension[3].value, 1).toString()	5.0.0
+o.json	Observation.component[3].value.value.toString()	4.0.1
+o.json	Observation.component[3].value.value.toString()	5.0.0
+o.json	(-Observation.component[3].value.value).toString()	4.0.1
+o.json	(-Observation.component[3].value.value).toString()	5.0.0
+o.json	Observation.component[3].value.toString()	4.0.1
+o.json	Observation.component[3].value.toString()	5.0.0

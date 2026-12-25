@@ -198,7 +198,7 @@ func (s *stubEngines) install(t *testing.T) {
 		s.mu.Unlock()
 		out := map[string]answer{}
 		for _, c := range cases {
-			out[c.ID] = answer{ID: c.ID, Results: []string{"false"}, isJava: true}
+			out[c.ID] = answer{ID: c.ID, Results: []string{"false"}, javaLine: "false", isJava: true}
 		}
 		return out, nil
 	}
