@@ -1897,7 +1897,8 @@ not write out. That text does not read back through `toDecimal()`. A FHIR
 Quantity beyond the bound answers empty, as before; an API System.Quantity
 beyond it renders in full (FP-36, a follow-up).
 
-`Decimal.String()` is unchanged: it is the API's rendering
+`Decimal.String()` of a written value is unchanged (a computed one writes the
+scale it carries, plan 041, below): it is the API's rendering
 (`EvaluateToStrings`, `Collection.String()`), what `trace()` logs, what
 `join()` writes over Decimals, and the collection-growth size measure
 (`eval/collection_growth.go`), which must stay as cheap as the text is long.
@@ -1926,12 +1927,12 @@ silent, so the references decide (FP-11, plan 040). The engine reads by route:
   `valueDecimal: -0.00` is `-0.00` in `toString()`, as is the value of a Quantity
   (`value.value`); the Quantity as a whole already wrote `0.00 'mg'`. Written
   zeros with an exponent follow plan 039: `-0e-3` is `0.000`, `-0.0e5` `0`.
-- **A zero from a subtraction renders `0` and keeps its scale.** `(0.00 - 0.00)`
-  and its negation write `0` (FP-12, FP-15), while the value retains scale 2:
-  `precision()` is 2, its boundaries are `-0.00500000` and `0.00500000`, and
-  `(0.00 - 0.00).toQuantity()` is `0.00 '1'`. Rendering and retained scale are
-  separate: this is the subtraction's rendering, not a rule for every computed
-  zero (`(0.005).lowBoundary(2).toString()` is `0.00`).
+- **A zero from a subtraction writes the scale it carries.** `(0.00 - 0.00)`
+  and its negation write `0.00` (plan 041, H1, below; plan 040 had them write
+  `0` while the value retained scale 2): `precision()` is 2, its boundaries are
+  `-0.00500000` and `0.00500000`, and `(0.00 - 0.00).toQuantity()` is
+  `0.00 '1'`. Not every computed zero writes its input's places
+  (`(0.005).lowBoundary(2).toString()` is `0.00`).
 
 Measured with `make three-engine` (`difftest/batteries/negative-zero`, R4 and R5
 alike, `-raw`, byte for byte, not through `threeWayValue`, which equates `0.0`
@@ -1939,8 +1940,8 @@ with `0`; HL7 validator 6.10.2 with `-jobs 2`, fhirpath.js 5.2.0 in its default
 JSON-number mode): on the 39 expressions, 78 rows, this engine writes what the
 validator writes on 74 rows, 37 of the 39 expressions (the other two: the
 validator refuses a negated `sum()`, `(-(0.00).sum())`, and writes `0.00` for
-`-(0.00 - 0.00)` where this engine writes `0`, the computed-places question of
-FP-12 and FP-15). The
+`-(0.00 - 0.00)` where this engine then wrote `0`, the computed-places question
+of FP-12 and FP-15, settled by plan 041). The
 validator keeps the sign and places of a written zero (`-0.0`, `-0`, `-0.00`) and
 drops the sign of a negated one on every route, a negated resource value
 included, in R4 as in R5 (the R4 answer was unmeasured when the plan was
@@ -1955,6 +1956,81 @@ texts before the run: `difftest/negative_zero_tostring_test.go` (T4),
 `conformance/negative_zero_tostring_test.go` (T1, T2, T5) and
 `corpusdiff/negative_zero_tostring_test.go` (T3: the zero decimals of the
 official R4, R4B and R5 examples, 2, 2 and 3, with their sign rewrite).
+
+## The places of a computed decimal
+
+Neither FHIRPath text states the scale of a computed value, and the examples
+conflict with any single rule: `4 / 2 // 2` and `2 / 4 // 0.5` (no places beyond
+the value), but `12 'cm2' / 3 'cm' // 4.0 'cm'` (a place no operand has).
+Decimal equality and equivalence ignore trailing zeros (3.0.0, "Trailing zeroes
+after the decimal are ignored in determining precision"), so each example is
+satisfied by either rendering. The type must hold "at least ... a step size of
+10^-8" (3.0.0, Decimal), a floor on capacity, not a rendering. The text is
+silent on the rest, so the rules below are this engine's, chosen where the
+references agree and stated as policies where they do not (FP-12, FP-15, plan
+041); written values are unchanged.
+
+- **H1: a computed Decimal writes the scale it carries**, with the function a
+  Quantity's value uses (plan 039). A sum or difference carries the larger scale
+  of its operands, a product the sum of its scales: `(1.50 * 2)` is `3.00`,
+  `(1.0 + 2.00)` `3.00`, `(0.00 - 0.00)` `0.00`, `(1.0 * 1.0)` `1.00`. The HL7
+  validator writes so; fhirpath.js writes JavaScript numbers (`3`, JS-16).
+  `Decimal.String()`, `toString()`, `join()`, `EvaluateToStrings`, `trace()` and
+  the collection-growth measure all read it; equality, equivalence and
+  `distinct()` read values, and `3.00 = 3` as before.
+- **H2: a quotient that ends is exact, at General Decimal Arithmetic's preferred
+  scale.** An engine policy, the text being silent and the validator following
+  no rule of operand scales (`2 / 2.00` is `1.0` there, `100 / 8.00` `12.5`,
+  `2.0 / 2` `1.0`): the scale is `scale(a) - scale(b)` (the family of `+`, which
+  takes the larger scale, and `*`, which adds them), raised to the fewest places
+  that hold the exact value. `1.0 / 4` is `0.25`, `2.0 / 2` `1.0`, `4 / 2` `2`,
+  `1.50 / 2` `0.75`, `2 / 2.00` `1`, `100 / 8.00` `12.5`, and `1 / 131072`
+  `0.00000762939453125` (17 places; the engine rounded it to 16 before), as
+  both references write it. A quotient ends where its reduced denominator has no
+  prime but 2 and 5; the test runs on the quotient itself, the coefficients'
+  ratio with the stored exponents folded in (`1e1 / 2^1001`, from a resource, is
+  exact at 1000 places), and measures its places before expanding anything: one
+  past `DecimalDigits` (1000) is handled as a non-terminating one. An
+  adaptation of GDA, named so: an operand's scale is its stored scale floored at
+  0 (`1.50e-1` has 3, `1.5e2` none), and so is the result's, so `1.00 / 1e1` is
+  `0.10` (GDA `0.100`) and `20 / 2.00` is `10` (GDA scale -1). A Quantity
+  divided by a number or by `'1'` applies the rule to its value: `(2.0 'mg' / 2)`
+  is `1.0 'mg'`, and its boundaries `0.95 'mg'` and `1.05 'mg'`.
+- **H3: a quotient that does not end is rounded to 16 places** (`DivisionPlaces`),
+  ties away from zero, `precision()` 16 even for operands with more places.
+  A policy: the 3.0.0 Equals example `1.2 / 1.8 = 0.67 // false` fixes one
+  comparison ("division results in a decimal with recurring digits, these are not
+  equal to 0.67"), and `1.2 / 1.8 ~ 0.67` stays true; the validator shortens the
+  quotient to the operands' places (`1 / 3` is `0.3`) and answers `= 0.67` true
+  (JAVA-24). fhirpath.js keeps a double's 16 or 17 digits.
+- **H4: the functions.** `avg()` divides the unrounded total by the count under
+  H2 and H3 and bounds the average, not the sum: two `9e999` of a resource have
+  no `sum()` but an average of `9e999`, and two maximum Integers average to that
+  Integer as a Decimal, which 3.0.0 asks of Integer arguments ("implicitly
+  converted to Decimal before evaluation"). `sum()` carries the larger scale
+  (`(1.0 | 2.00).sum()` is `3.00`), Quantities after converting to the common
+  unit, the conversion dropping its zeros (`(1.00 'g' | 1 'mg').sum()` is
+  `1001 'mg'`). `round(n)` has scale `n` (`(1.0).round(2)` is `1.00` with
+  `precision()` 2, as the validator answers; `15.round(-1)` writes `20`), a
+  Quantity's too (`(1.5 'mg').round(2)` is `1.50 'mg'`). `abs()` keeps its
+  operand's scale (`(2.00).abs()` is `2.00`) and `mod` the larger of its
+  operands' (`4.00 mod 2.0` is `0.00`). A unit conversion keeps dropping the
+  zeros it adds, which are the conversion's, not the operands':
+  `(18 months).toQuantity('a')` is `1.5 'a'`. `sqrt()`, `ln()`, `log()`, `exp()`,
+  `power()`, `truncate()`, `ceiling()` and `floor()` are asserted by value alone,
+  from the 3.0.0 examples.
+
+Out of scope, recorded: a Quantity divided or multiplied by a Quantity in other
+units than `'1'` goes through the UCUM library in float64 (FP-39); an underflowing
+quotient is `0`, not empty (FP-40); `15.round(-1)` is `20`, where both texts make
+a negative precision an error, as recorded under Math (FP-41).
+
+Expected answers are written by hand from H1-H4, the texts and the operands'
+written places: `conformance/computed_places_test.go` (T1, T5, T6),
+`types/decimal_places_test.go` (T2, a property test against `big.Rat`),
+`corpusdiff/computed_places_test.go` (T3: the decimals of the official R4, R4B and
+R5 examples, 386, 393 and 408, written back at their places by `* 1`, `+ 0`,
+`- 0` and `/ 1`) and `difftest/computed_places_test.go` (T4).
 
 ## A resource's number is read by JSON's grammar
 

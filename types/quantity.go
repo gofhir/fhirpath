@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -930,10 +931,158 @@ func (q Quantity) Multiply(factor decimal.Decimal) Quantity {
 	return Quantity{value: decimals.Computed(q.value.Mul(factor)), unit: q.unit}
 }
 
-// Divide divides the quantity by a number.
+// Divide divide el Quantity entre un número: su valor, como el cociente de un
+// Decimal (plan 041, H2 y H3): exacto si termina, a la escala que prefiere, y a
+// 16 lugares si no.
 func (q Quantity) Divide(divisor decimal.Decimal) (Quantity, error) {
 	if divisor.IsZero() {
 		return Quantity{}, ErrDivideByZero
 	}
-	return Quantity{value: dropTrailingZeros(q.value.DivRound(divisor, DivisionPlaces)), unit: q.unit}, nil
+	quotient, ok := divideDecimals(q.value, divisor, true)
+	if !ok {
+		return Quantity{}, ErrDecimalRange
+	}
+	return Quantity{value: quotient, unit: q.unit}, nil
+}
+
+// SumQuantities suma una colección de cantidades sin depender del orden de sus
+// ítems (plan 041, H4 y revisión de código 2, hallazgo 1). Se decide sobre toda
+// la colección y no pareja por pareja, porque + no es asociativo entre
+// unidades: 1 year + 1 's' es vacío y 1 year + 1 day + 1 's' no.
+//
+// La unidad final es la más fina de las que aparecen, como en +: una unidad a
+// la que se convierten todas las demás, directamente, y en la que el valor de
+// una de las demás es al menos uno. Si hay empate entre unidades que valen lo
+// mismo, la de menor texto. Si ninguna unidad da, o dos unidades no se
+// combinan, la suma es vacía (false): es lo que dice + de cada ítem con la
+// unidad final, y no depende de por dónde se empiece.
+//
+// Cada ítem se convierte a la unidad final con el factor exacto de valueIn y
+// pierde los ceros de la conversión, como el operando convertido de +; el que
+// ya está en ella conserva su escala. El total lleva la mayor escala. Entre un
+// sistema de calendario y uno UCUM, el resultado se nombra en el calendario
+// (acrossTimeSystems).
+func SumQuantities(quantities []Quantity) (Quantity, bool) {
+	// un operando fuera de lo que el motor guarda no se suma: escribir su suma
+	// cuesta sus dígitos (revisión de código 3, hallazgo R6). El total sí puede
+	// salirse del rango, para que el promedio lo acote
+	for _, q := range quantities {
+		if !InDecimalRange(q.value) {
+			return Quantity{}, false
+		}
+	}
+	units, calendar, other := distinctUnits(quantities)
+	unit, ok := finestUnit(units, unitStep)
+	if !ok {
+		return Quantity{}, false
+	}
+	target := Quantity{unit: unit}
+	var total decimal.Decimal
+	for _, q := range quantities {
+		value := q.value
+		if q.unit != unit && q.unit != "" && unit != "" {
+			converted, err := q.valueIn(target)
+			if err != nil {
+				return Quantity{}, false
+			}
+			value = dropTrailingZeros(converted)
+		}
+		total = total.Add(value)
+	}
+	total = decimals.Computed(total)
+	if calendar && other && unit != "" && !isCalendarUnit(unit) {
+		if keyword, found := ucumCodeToCalendar[unit]; found {
+			unit = keyword
+			if !total.Abs().Equal(decimal.NewFromInt(1)) {
+				unit += "s"
+			}
+		}
+	}
+	return Quantity{value: total, unit: unit}, true
+}
+
+// unitStep es lo que vale una unidad en otra: 1 'g' en 'mg' es 1000.
+func unitStep(from, to string) (decimal.Decimal, error) {
+	return Quantity{value: decimal.NewFromInt(1), unit: from}.valueIn(Quantity{unit: to})
+}
+
+// finestUnit elige la unidad final de una suma entre las distintas, ordenadas:
+// la que recibe a todas las demás, directamente, y en la que cada otra vale al
+// menos uno. Con una sola es ella, y con ninguna no hay unidad. Con una unidad
+// especial, Cel o [degF], y otra, no se combinan.
+//
+// Se busca en dos pasos y no probando cada unidad contra cada una (n² cambios,
+// revisión de código 3, hallazgo R4): un torneo deja la más fina que se pudo
+// comparar, en n cambios de unidad, y las que valen lo mismo que ella son las únicas
+// elegibles, en orden de texto; cada una se verifica contra todas. Una unidad
+// que sí recibe a todas no pierde el torneo contra ninguna, porque ninguna vale
+// menos que ella. Las que valen lo mismo pueden diferir en lo que reciben: 's' y
+// second valen lo mismo, y year llega a second y no a 's' (hallazgo R3).
+// step es unitStep, salvo en la prueba que cuenta sus llamadas.
+func finestUnit(units []string, step func(from, to string) (decimal.Decimal, error)) (string, bool) {
+	switch len(units) {
+	case 0:
+		return "", true
+	case 1:
+		return units[0], true
+	}
+	for _, unit := range units {
+		if isSpecialUnit(unit) {
+			return "", false
+		}
+	}
+	one := decimal.NewFromInt(1)
+	best := units[0]
+	for _, unit := range units[1:] {
+		if value, err := step(best, unit); err == nil && value.GreaterThan(one) {
+			best = unit
+		}
+	}
+	for _, candidate := range units {
+		if candidate != best {
+			if value, err := step(candidate, best); err != nil || !value.Equal(one) {
+				continue
+			}
+		}
+		if receivesAll(candidate, units, step) {
+			return candidate, true
+		}
+	}
+	return "", false
+}
+
+// receivesAll dice si todas las unidades convierten a candidate, y si cada una
+// vale en ella al menos uno.
+func receivesAll(candidate string, units []string, step func(from, to string) (decimal.Decimal, error)) bool {
+	for _, unit := range units {
+		if unit == candidate {
+			continue
+		}
+		if value, err := step(unit, candidate); err != nil || value.LessThan(decimal.NewFromInt(1)) {
+			return false
+		}
+	}
+	return true
+}
+
+// distinctUnits da las unidades distintas de una colección, ordenadas, sin la
+// vacía, y si hay entre ellas de calendario y de otro sistema.
+func distinctUnits(quantities []Quantity) (units []string, calendar, other bool) {
+	seen := map[string]bool{}
+	for _, q := range quantities {
+		if q.unit == "" {
+			continue
+		}
+		if !seen[q.unit] {
+			seen[q.unit] = true
+			units = append(units, q.unit)
+		}
+		if isCalendarUnit(q.unit) {
+			calendar = true
+		} else {
+			other = true
+		}
+	}
+	slices.Sort(units)
+	return units, calendar, other
 }

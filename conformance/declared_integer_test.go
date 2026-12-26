@@ -200,14 +200,14 @@ func TestAnIntegerWrittenAsAStringStaysAString(t *testing.T) {
 func TestANumberOutsideAnIntegerFormIsReadAsWritten(t *testing.T) {
 	all := []string{"r4", "r4b", "r5", "no model"}
 	checkRows(t, observationInt, "Observation.value", []integerRow{
-		{"1.5", "X + 1", "2.5"}, {"1.5", "X * 2", "3"}, {"1.5", "X div 1", "1"},
+		{"1.5", "X + 1", "2.5"}, {"1.5", "X * 2", "3.0"}, {"1.5", "X div 1", "1"},
 		{"1.5", "X > 1", "true"}, {"1.5", "X = 1.5", "true"}, {"1.5", "X.toInteger()", ""},
 		{"1.5", "X.toDecimal()", "1.5"}, {"1.5", "X is FHIR.integer", "true"},
 		{"1.5", "X.type().name", "integer"}, {"1.5", "X.hasValue()", "true"},
 		// toString() of a Decimal is the String form, which has no exponent
 		// (FHIRPath 2.0.0 and 3.0.0, plan 039)
 		{"1e2", "X + 1", "101"}, {"1e2", "X.toString()", "100"},
-		{"1.0", "X = 1", "true"}, {"1.0", "X + 1", "2"}, {"1.0", "X.toInteger()", ""},
+		{"1.0", "X = 1", "true"}, {"1.0", "X + 1", "2.0"}, {"1.0", "X.toInteger()", ""},
 		{"-1.5e1", "X + 1", "-14"},
 		{"2147483648", "X + 1", "2147483649"},
 		{"9223372036854775808", "X + 1", "9223372036854775809"},

@@ -12,8 +12,8 @@ import (
 // cada ruta, escrita a mano de los textos escritos antes de correr nada y
 // comparada byte a byte (no por threeWayValue, que iguala 0.0 con 0):
 //   - un cero negado (literal, doble negación, iif, aggregate con semilla) no
-//     lleva signo y conserva los lugares escritos; uno calculado no tiene texto
-//     (0, FP-12/FP-15);
+//     lleva signo y conserva los lugares escritos; uno calculado escribe los
+//     lugares que lleva (0.00, plan 041, H1);
 //   - un cero escrito con signo en un recurso conserva su texto en el decimal y
 //     en el valor de un Quantity; el Quantity entero escribe sin signo.
 //
@@ -28,8 +28,8 @@ func TestTheNegativeZeroBatteryToStringRowsAreTheRouteAnswers(t *testing.T) {
 		"(-(0.00)).toString()":                    "0.00",
 		"iif(true, -0.00, 1).toString()":          "0.00",
 		"(1).aggregate($total, -0.00).toString()": "0.00",
-		"(-(0.00).sum()).toString()":              "0",
-		"(-(0.00 - 0.00)).toString()":             "0",
+		"(-(0.00).sum()).toString()":              "0.00",
+		"(-(0.00 - 0.00)).toString()":             "0.00",
 		"(-0.0 'mg').toString()":                  "0.0 'mg'",
 		"(-0.5).toString()":                       "-0.5",
 	}

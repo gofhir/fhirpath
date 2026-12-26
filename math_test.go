@@ -107,8 +107,8 @@ func TestDecimalRange(t *testing.T) {
 		ext("widest") + " * 10":               "EMPTY",
 		ext("widest") + " + 1 > 0":            "true",
 		ext("plain") + ".round(2147483647)":   "EMPTY",
-		ext("plain") + ".round(2)":            "2.5",
-		ext("plain") + ".round(1000)":         "2.5",
+		ext("plain") + ".round(2)":            "2.50",
+		ext("plain") + ".round(1000)":         "2.5" + strings.Repeat("0", 999),
 		ext("plain") + ".round(1001)":         "EMPTY",
 		// A literal beyond the bound overflows as the same text does
 		"1" + strings.Repeat("0", 1000) + " > 0":            "EMPTY",
@@ -344,7 +344,7 @@ func TestMathAsBothEnginesAndTheTextHaveIt(t *testing.T) {
 		"1" + strings.Repeat("0", 400) + ".log(10)": "400",
 		"(" + nines + " 'mg').ceiling().exists()":   "false",
 		"(" + nines + " 'mg').round().exists()":     "false",
-		"(1.5 'mg').round(2)":                       "1.5 'mg'",
+		"(1.5 'mg').round(2)":                       "1.50 'mg'",
 	} {
 		if got := evaluateScalar(t, expr, doc); got != want {
 			t.Errorf("%.40s = %s, want %s", expr, got, want)

@@ -148,7 +148,7 @@ func TestToStringKeepsTheTextOfADecimalWithoutAnExponent(t *testing.T) {
 	}
 	for _, v := range versionModels {
 		doc := `{"resourceType":"Patient"}`
-		if got, want := evalExp(t, v.name, v.model, doc, "(1.50 * 2).toString()"), "[String 3]"; got != want {
+		if got, want := evalExp(t, v.name, v.model, doc, "(1.50 * 2).toString()"), "[String 3.00]"; got != want {
 			t.Errorf("%s: (1.50 * 2).toString() = %s, want %s", v.name, got, want)
 		}
 	}

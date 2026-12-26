@@ -1,0 +1,90 @@
+# The places of a computed Decimal (FP-12, FP-15, plan 041): sum, difference and product at the
+# scale they carry (H1), a quotient that ends exact at General Decimal Arithmetic's preferred scale
+# (H2), one that does not at 16 places (H3), and the functions of H4, all over a bare Patient:
+# resource<TAB>expression<TAB>version. Compared byte for byte (not through threeWayValue); expected
+# answers of this engine are written by hand in difftest/computed_places_test.go; the other engines'
+# answers: plan 041 section 5.
+p.json	(1.50 * 2).toString()	4.0.1
+p.json	(1.50 * 2).toString()	5.0.0
+p.json	(1.0 + 2.00).toString()	4.0.1
+p.json	(1.0 + 2.00).toString()	5.0.0
+p.json	(0.00 - 0.00).toString()	4.0.1
+p.json	(0.00 - 0.00).toString()	5.0.0
+p.json	(1.0 / 4).toString()	4.0.1
+p.json	(1.0 / 4).toString()	5.0.0
+p.json	(2.0 / 2).toString()	4.0.1
+p.json	(2.0 / 2).toString()	5.0.0
+p.json	(4 / 2).toString()	4.0.1
+p.json	(4 / 2).toString()	5.0.0
+p.json	(2 / 2.00).toString()	4.0.1
+p.json	(2 / 2.00).toString()	5.0.0
+p.json	(100 / 8.00).toString()	4.0.1
+p.json	(100 / 8.00).toString()	5.0.0
+p.json	(1.50 / 2).toString()	4.0.1
+p.json	(1.50 / 2).toString()	5.0.0
+p.json	(1 / 3).toString()	4.0.1
+p.json	(1 / 3).toString()	5.0.0
+p.json	(1.0 / 3).toString()	4.0.1
+p.json	(1.0 / 3).toString()	5.0.0
+p.json	(1 / 131072).toString()	4.0.1
+p.json	(1 / 131072).toString()	5.0.0
+p.json	(1 / 0.50).toString()	4.0.1
+p.json	(1 / 0.50).toString()	5.0.0
+p.json	(2.0 'mg' / 2).toString()	4.0.1
+p.json	(2.0 'mg' / 2).toString()	5.0.0
+p.json	(1.50 'mg' * 2).toString()	4.0.1
+p.json	(1.50 'mg' * 2).toString()	5.0.0
+p.json	(1.2 / 1.8 = 0.67).toString()	4.0.1
+p.json	(1.2 / 1.8 = 0.67).toString()	5.0.0
+p.json	(1.2 / 1.8 ~ 0.67).toString()	4.0.1
+p.json	(1.2 / 1.8 ~ 0.67).toString()	5.0.0
+p.json	(1.50 * 2).precision()	4.0.1
+p.json	(1.50 * 2).precision()	5.0.0
+p.json	(1.0 / 4).precision()	4.0.1
+p.json	(1.0 / 4).precision()	5.0.0
+p.json	(2.0 / 2).precision()	4.0.1
+p.json	(2.0 / 2).precision()	5.0.0
+p.json	(4 / 2).precision()	4.0.1
+p.json	(4 / 2).precision()	5.0.0
+p.json	(1 / 3).precision()	4.0.1
+p.json	(1 / 3).precision()	5.0.0
+p.json	(1.50 / 2).precision()	4.0.1
+p.json	(1.50 / 2).precision()	5.0.0
+p.json	(1 / 131072).precision()	4.0.1
+p.json	(1 / 131072).precision()	5.0.0
+p.json	(2 / 4).precision()	4.0.1
+p.json	(2 / 4).precision()	5.0.0
+p.json	(1.50 * 2).lowBoundary().toString()	4.0.1
+p.json	(1.50 * 2).lowBoundary().toString()	5.0.0
+p.json	(0.00 - 0.00).lowBoundary().toString()	4.0.1
+p.json	(0.00 - 0.00).lowBoundary().toString()	5.0.0
+p.json	(2.0 / 2).lowBoundary().toString()	4.0.1
+p.json	(2.0 / 2).lowBoundary().toString()	5.0.0
+p.json	(4 / 2).lowBoundary().toString()	4.0.1
+p.json	(4 / 2).lowBoundary().toString()	5.0.0
+p.json	(1.0 | 2.00).sum().toString()	4.0.1
+p.json	(1.0 | 2.00).sum().toString()	5.0.0
+p.json	(5.5 | 4.7 | 4.8).avg().toString()	4.0.1
+p.json	(5.5 | 4.7 | 4.8).avg().toString()	5.0.0
+p.json	(5.5 | 4.7 | 4.8).avg().precision()	4.0.1
+p.json	(5.5 | 4.7 | 4.8).avg().precision()	5.0.0
+p.json	1.combine(2).combine(2).avg().toString()	4.0.1
+p.json	1.combine(2).combine(2).avg().toString()	5.0.0
+p.json	(1.0).round(2).toString()	4.0.1
+p.json	(1.0).round(2).toString()	5.0.0
+p.json	(2.00).abs().toString()	4.0.1
+p.json	(2.00).abs().toString()	5.0.0
+p.json	(4.00 mod 2.0).toString()	4.0.1
+p.json	(4.00 mod 2.0).toString()	5.0.0
+p.json	(18 months).toQuantity('a').toString()	4.0.1
+p.json	(18 months).toQuantity('a').toString()	5.0.0
+p.json	(1.50 * 2)	4.0.1
+p.json	(1.50 * 2)	5.0.0
+p.json	(2.0 / 2)	4.0.1
+p.json	(2.0 / 2)	5.0.0
+p.json	(0.00 - 0.00)	4.0.1
+p.json	(0.00 - 0.00)	5.0.0
+p.json	(1.0).round(2)	4.0.1
+p.json	(1.0).round(2)	5.0.0
+p.json	(1.0 | 2.00).sum()	4.0.1
+p.json	(1.0 | 2.00).sum()	5.0.0
