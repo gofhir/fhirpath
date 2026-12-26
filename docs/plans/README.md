@@ -1,11 +1,13 @@
 # Resume point
 
-- **Active increment:** 042 (FP-42: calendar conversions as exact as UCUM ones), branch
-  `exact-calendar-conversion`. Plan: `docs/plans/042-exact-calendar-conversion.md` (probe `probe042`,
-  14 rows, 39 s). Rounds 1–2 resolved (plan §3, §3b). Round 3 did not converge (A1–A5, plan §3c); the user sent A1 to its own increment (043, `~` precision between Quantities) and approved the plan with A2–A5 (§4), 2026-12-26. Code review round 3: R2 and R4b fixed without a fourth round, R1/R3/R4 recorded (user, 2026-12-26; plan §8); verified by the orchestrator (`make check` green; probes: `-273.149 'Cel' ~ 0 '10*-1000.mK'` false both orders, `-999.5 'B'` → `3e-1000`). **Next: user approval for commit/PR/merge (`fix:`).**
+- **Active increment:** 043 (FP-45: the precision of `~` between Quantities, under "the text decides"),
+  branch `quantity-equivalence-precision`. Plan drafted: `docs/plans/043-quantity-equivalence-precision.md` (probe `probe043`, 30 expressions, R4+R5, 10 min). Rounds 1–2 resolved (plan §3, §3b). Round 3 did not converge (F1–F2, plan §3c); the user applied them without a fourth round and approved the plan 2026-12-26 (§4). Implementation done (plan §5, M1–M7 killed); Code review round 1: 2 high (exact quotient capped at 34; termination judged from the rendered value), 2 medium, lows. Fixes done (plan §6, M1–M11 killed). Code review round 2: 1 high (exactPlaces cost on large denominators), 2 medium (model-backed nested direction; rendered-zero shortcut). Fixes done (plan §7, M1–M15 killed). Code review round 3: one medium in a test (wall-clock bound), applied without a fourth round (plan §8). Approved by the user 2026-12-26; **in progress: commit, PR, merge.**
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 042 (FP-42: calendar and UCUM conversions exact where they end, 34 places when repeating;
+  `~` rounds once) merged 2026-12-26 as aacf202 (PR #295). Plan: `docs/plans/042-exact-calendar-conversion.md`
+  (plan and code review: three rounds each, each third closed by the user). FP-43 to FP-46 recorded.
 - **Merged:** 041 (FP-12, FP-15: computed decimals render their scale; exact quotients) merged 2026-12-26
   as 34f4212 (PR #293). Plan: `docs/plans/041-computed-decimal-places.md` (plan and code review: three
   rounds each, each third closed by the user). FP-39 to FP-42 recorded.

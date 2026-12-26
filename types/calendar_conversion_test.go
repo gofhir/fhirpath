@@ -301,7 +301,7 @@ func TestASumOrDifferenceBeyondTheBoundIsAnError(t *testing.T) {
 }
 
 // El orden de un paso que el decimal no escribe sale del racional: la posición de
-// su primer dígito. 1/(3·10^40) = 3.33…e-41 (34 lugares lo escriben como cero) y
+// su primer dígito (plan 043: ya solo ordena las dos unidades, no fija la precisión). 1/(3·10^40) = 3.33…e-41 (34 lugares lo escriben como cero) y
 // 1/(3·10^1003) = 3.33…e-1004 (menos de lo que el motor guarda).
 func TestTheOrderOfAStepComesFromTheRational(t *testing.T) {
 	pow := func(n int64) *big.Int { return new(big.Int).Exp(big.NewInt(10), big.NewInt(n), nil) }
@@ -318,20 +318,6 @@ func TestTheOrderOfAStepComesFromTheRational(t *testing.T) {
 		got := stepOf(row.step)
 		if got.NumDigits()+int(got.Exponent()) != row.want.NumDigits()+int(row.want.Exponent()) {
 			t.Errorf("%s: stepOf has its first digit at %d, want %d", row.rule, got.NumDigits()+int(got.Exponent()), row.want.NumDigits()+int(row.want.Exponent()))
-		}
-	}
-	for _, row := range []struct {
-		rule string
-		step decimal.Decimal
-		want decimal.Decimal
-	}{
-		{"1/60 = 0.0166…: first digit at 10^-2", decimal.NewFromInt(60), decimal.New(1, -2)},
-		{"1/1000 = 10^-3 exactly", decimal.NewFromInt(1000), decimal.New(1, -3)},
-		{"1/(1.5e1003) = 6.6e-1004", decimal.New(15, 1002), decimal.New(1, -1004)},
-		{"1/10^1003 = 10^-1003", decimal.New(1, 1003), decimal.New(1, -1003)},
-	} {
-		if got := inverseOrder(row.step); !got.Equal(row.want) {
-			t.Errorf("%s: inverseOrder = %v, want %v", row.rule, got, row.want)
 		}
 	}
 }

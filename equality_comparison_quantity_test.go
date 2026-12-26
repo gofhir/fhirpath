@@ -713,13 +713,14 @@ func TestQuantityEquivalenceSpecExamples(t *testing.T) {
 		"273.15 'K' ~ 1.5 'mCel'": "true",
 		// A zero carries no precision, however many zeroes it is written with
 		"0.000 'g' ~ 0.01 'g'": "true",
-		// A converted value keeps the precision it was written with, in its own
-		// unit: 200 cm is given to the centimeter, 2.00 m, not to the meter
-		"2.4 'm' ~ 200 'cm'":    "false",
+		// A converted value has the precision of its value in the less granular
+		// unit, trailing zeroes ignored (plan 043, E1): 200 cm is 2 m, no
+		// places, so 2.4 m (1 place) is rounded to 2 and equals it
+		"2.4 'm' ~ 200 'cm'":    "true", // m; 2.4 (1), 2 (0); 0 places; 2 vs 2
 		"2 'm' ~ 200 'cm'":      "true",
-		"1.501 'kg' ~ 1500 'g'": "false",
-		"1.01 'h' ~ 60 'min'":   "false",
-		"24 'h' ~ 1.4 'd'":      "false",
+		"1.501 'kg' ~ 1500 'g'": "true", // kg; 1.501 (3), 1.5 (1); 1 place; 1.5 vs 1.5
+		"1.01 'h' ~ 60 'min'":   "true", // h; 1.01 (2), 1 (0); 0 places; 1 vs 1
+		"24 'h' ~ 1.4 'd'":      "true", // d; 1.4 (1), 1 (0); 0 places; 1 vs 1
 		// 100.0 is given to whole grams, not to hundreds
 		"100.0 'g' ~ 101 'g'": "false",
 		"1 'L' ~ 1.6 'dm3'":   "false",
@@ -745,8 +746,8 @@ func TestQuantityEquivalenceTie(t *testing.T) {
 		"1.5 'Cel' ~ 274.6 'K'": "true",
 		// 1.5 Cel is 274.65 K, compared with 274.6 at tenths: 274.7 is not
 		"274.6 'K' ~ 1.5 'Cel'": "false",
-		// -272.15 Cel is given to hundredths, so 1.00 K is too: 0.5 is not 1.0
-		"0.5 'K' ~ -272.15 'Cel'": "false",
+		// -272.15 Cel is 1 K exactly, no places: 0.5 K rounds to 1 (E1, plan 043)
+		"0.5 'K' ~ -272.15 'Cel'": "true",
 		"1 'L' ~ 1.04 'dm3'":      "true",
 		"1.04 'dm3' ~ 1 'L'":      "true",
 		// A logarithm against another unit has no rational conversion: the pair

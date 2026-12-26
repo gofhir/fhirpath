@@ -1,0 +1,64 @@
+# The precision of ~ between Quantities (FP-45, plan 043): the converted value is compared as a Decimal,
+# trailing zeroes ignored, rounded once to the less precise (3.0.0, Equivalence), over a bare Patient:
+# resource<TAB>expression<TAB>version. Compared byte for byte; the expected answers of this engine are written by
+# hand in difftest/quantity_equivalence_test.go before the run; the other engines' answers: plan 043 section 5.
+p.json	(0.5 ~ 1)	4.0.1
+p.json	(0.5 ~ 1)	5.0.0
+p.json	(2.5 ~ 2)	4.0.1
+p.json	(2.5 ~ 2)	5.0.0
+p.json	(2.5 ~ 3)	4.0.1
+p.json	(2.5 ~ 3)	5.0.0
+p.json	(30 seconds ~ 1 minute)	4.0.1
+p.json	(30 seconds ~ 1 minute)	5.0.0
+p.json	(30 's' ~ 1 'min')	4.0.1
+p.json	(30 's' ~ 1 'min')	5.0.0
+p.json	(2.4 'm' ~ 200 'cm')	4.0.1
+p.json	(2.4 'm' ~ 200 'cm')	5.0.0
+p.json	(200 'cm' ~ 2.4 'm')	4.0.1
+p.json	(200 'cm' ~ 2.4 'm')	5.0.0
+p.json	(2.6 'm' ~ 200 'cm')	4.0.1
+p.json	(2.6 'm' ~ 200 'cm')	5.0.0
+p.json	(1 'm' ~ 140 'cm')	4.0.1
+p.json	(1 'm' ~ 140 'cm')	5.0.0
+p.json	(1.0 'm' ~ 140 'cm')	4.0.1
+p.json	(1.0 'm' ~ 140 'cm')	5.0.0
+p.json	(1.1 'g' ~ 1000 'mg')	4.0.1
+p.json	(1.1 'g' ~ 1000 'mg')	5.0.0
+p.json	(1000 'mg' ~ 1.1 'g')	4.0.1
+p.json	(1000 'mg' ~ 1.1 'g')	5.0.0
+p.json	(1.1 'g' ~ 1001 'mg')	4.0.1
+p.json	(1.1 'g' ~ 1001 'mg')	5.0.0
+p.json	(1.501 'kg' ~ 1500 'g')	4.0.1
+p.json	(1.501 'kg' ~ 1500 'g')	5.0.0
+p.json	(4.041 'g' ~ 4040 'mg')	4.0.1
+p.json	(4.041 'g' ~ 4040 'mg')	5.0.0
+p.json	(4 'g' ~ 4040 'mg')	4.0.1
+p.json	(4 'g' ~ 4040 'mg')	5.0.0
+p.json	(4040 'mg' ~ 4 'g')	4.0.1
+p.json	(4040 'mg' ~ 4 'g')	5.0.0
+p.json	(4 'g' ~ 4600 'mg')	4.0.1
+p.json	(4 'g' ~ 4600 'mg')	5.0.0
+p.json	(2.1 'cm' ~ 21 'mm')	4.0.1
+p.json	(2.1 'cm' ~ 21 'mm')	5.0.0
+p.json	(21 'mm' ~ 2 'cm')	4.0.1
+p.json	(21 'mm' ~ 2 'cm')	5.0.0
+p.json	(1 '[in_i]' ~ 2.5 'cm')	4.0.1
+p.json	(1 '[in_i]' ~ 2.5 'cm')	5.0.0
+p.json	(23 'Cel' ~ 73.4 '[degF]')	4.0.1
+p.json	(23 'Cel' ~ 73.4 '[degF]')	5.0.0
+p.json	(1 year ~ 11 months)	4.0.1
+p.json	(1 year ~ 11 months)	5.0.0
+p.json	(0.919 years ~ 11 months)	4.0.1
+p.json	(0.919 years ~ 11 months)	5.0.0
+p.json	(1 '[in_i]' ~ 0.026 'm')	4.0.1
+p.json	(1 '[in_i]' ~ 0.026 'm')	5.0.0
+p.json	(273.1 'K' ~ 0 'Cel')	4.0.1
+p.json	(273.1 'K' ~ 0 'Cel')	5.0.0
+p.json	(0 'Cel' ~ 273.1 'K')	4.0.1
+p.json	(0 'Cel' ~ 273.1 'K')	5.0.0
+p.json	(8 'cm' ~ 3.15 '[in_i]')	4.0.1
+p.json	(8 'cm' ~ 3.15 '[in_i]')	5.0.0
+p.json	(12 'mo' ~ 1.4 years)	4.0.1
+p.json	(12 'mo' ~ 1.4 years)	5.0.0
+p.json	(1 month ~ 0.08333333333333331 years)	4.0.1
+p.json	(1 month ~ 0.08333333333333331 years)	5.0.0
