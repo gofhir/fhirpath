@@ -87,7 +87,7 @@ var settingsCases = []struct{ expr, want string }{
 	{"(30 'd').toQuantity('mo')", "[0.9856262833675564681724845995893224 'mo']"},
 	{"(1 'Mm').toQuantity('m').toString()", "[1000000 'm']"},
 	{"(1000 'g').toQuantity('kg')", "[1 'kg']"},
-	{"(10 months).toQuantity('year')", "[0.8333333333333333 year]"},
+	{"(10 months).toQuantity('year')", "[0.8333333333333333333333333333333333 year]"},
 	{"(18 months).toQuantity('year').toString()", "[1.5 year]"},
 	{"(1 year).toQuantity('mo').toString()", "[12 'mo']"},
 	{"1.0 ~ 1.04", "[true]"},
@@ -127,7 +127,7 @@ var settingsCases = []struct{ expr, want string }{
 	{"component[5].value + 1", "[1]"},
 	{"0 ~ 0.001", "[true]"},
 	{"component[6].value.toString()", "[300 'mg']"},
-	{"(10 seconds).toQuantity('minutes')", "[0.1666666666666667 minutes]"},
+	{"(10 seconds).toQuantity('minutes')", "[0.1666666666666666666666666666666667 minutes]"},
 }
 
 func evaluateSettingsCases(t *testing.T) {

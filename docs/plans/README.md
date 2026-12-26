@@ -1,11 +1,14 @@
 # Resume point
 
-- **Active increment:** 041 (FP-12, FP-15: the places of a computed decimal), branch
-  `computed-decimal-places`. Plan drafted 2026-12-25: `docs/plans/041-computed-decimal-places.md`
-  (probe battery in §1, 108 rows, 11 min). Rounds 1–2 resolved (plan §3, §3b). Round 3 did not converge (C1–C4, plan §3c); the user applied them without a fourth round and approved the plan 2026-12-25 (§4). **Code review round 3 fixed without a fourth round (user, 2026-12-26; plan §8); verified by the orchestrator (`make check` green; probes; a `count < 0` mutant in `MeanOf` is caught, by the test timeout). **Next: user approval for commit/PR/merge (`fix:`).****
+- **Active increment:** 042 (FP-42: calendar conversions as exact as UCUM ones), branch
+  `exact-calendar-conversion`. Plan: `docs/plans/042-exact-calendar-conversion.md` (probe `probe042`,
+  14 rows, 39 s). Rounds 1–2 resolved (plan §3, §3b). Round 3 did not converge (A1–A5, plan §3c); the user sent A1 to its own increment (043, `~` precision between Quantities) and approved the plan with A2–A5 (§4), 2026-12-26. Code review round 3: R2 and R4b fixed without a fourth round, R1/R3/R4 recorded (user, 2026-12-26; plan §8); verified by the orchestrator (`make check` green; probes: `-273.149 'Cel' ~ 0 '10*-1000.mK'` false both orders, `-999.5 'B'` → `3e-1000`). **Next: user approval for commit/PR/merge (`fix:`).**
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 041 (FP-12, FP-15: computed decimals render their scale; exact quotients) merged 2026-12-26
+  as 34f4212 (PR #293). Plan: `docs/plans/041-computed-decimal-places.md` (plan and code review: three
+  rounds each, each third closed by the user). FP-39 to FP-42 recorded.
 - **Merged:** 040 (FP-11, a negated decimal zero writes no sign; a written one keeps it) merged
   2026-12-25 as 68e419a (PR #292). Plan: `docs/plans/040-negative-zero-tostring.md` (plan and code
   review: three rounds each, the third closed by the user's decision). FP-38 recorded.

@@ -1,6 +1,7 @@
 package ucum
 
 import (
+	"errors"
 	"math/big"
 	"sync"
 	"testing"
@@ -87,13 +88,13 @@ func TestFactorBound(t *testing.T) {
 
 func TestScaleAndUnscale(t *testing.T) {
 	third := big.NewRat(1, 3)
-	if got, err := Scale(decimal.NewFromInt(3), third); err != nil || !got.Equal(decimal.NewFromInt(1)) {
+	if got, _, err := Scale(decimal.NewFromInt(3), third); err != nil || !got.Equal(decimal.NewFromInt(1)) {
 		t.Errorf("Scale(3, 1/3) = %v, %v; want 1", got, err)
 	}
-	if got, err := Unscale(decimal.NewFromInt(1), third); err != nil || !got.Equal(decimal.NewFromInt(3)) {
+	if got, _, err := Unscale(decimal.NewFromInt(1), third); err != nil || !got.Equal(decimal.NewFromInt(3)) {
 		t.Errorf("Unscale(1, 1/3) = %v, %v; want 3", got, err)
 	}
-	if _, err := Unscale(decimal.NewFromInt(1), new(big.Rat)); err == nil {
+	if _, _, err := Unscale(decimal.NewFromInt(1), new(big.Rat)); err == nil {
 		t.Error("Unscale by zero: want an error")
 	}
 	// The factor given is not changed
@@ -112,10 +113,10 @@ func TestConvertWithoutFiniteValue(t *testing.T) {
 func TestStep(t *testing.T) {
 	forgetFactors(t)
 	// A degree Celsius is a kelvin; a degree Fahrenheit 5/9 of one
-	if step, err := Step("Cel", "K"); err != nil || !step.Equal(decimal.NewFromInt(1)) {
+	if step, err := Step("Cel", "K"); err != nil || step.Cmp(big.NewRat(1, 1)) != 0 {
 		t.Errorf("Step(Cel, K) = %v, %v; want 1", step, err)
 	}
-	if step, err := Step("[degF]", "K"); err != nil || step.Sub(decimal.RequireFromString("0.5555555555")).Abs().GreaterThan(decimal.RequireFromString("0.0000000001")) {
+	if step, err := Step("[degF]", "K"); err != nil || step.Cmp(big.NewRat(5, 9)) != 0 {
 		t.Errorf("Step([degF], K) = %v, %v; want 5/9", step, err)
 	}
 	// Found once
@@ -128,5 +129,21 @@ func TestStep(t *testing.T) {
 		if step, err := Step(pair[0], pair[1]); err == nil {
 			t.Errorf("Step(%s, %s) = %v, want an error", pair[0], pair[1], step)
 		}
+	}
+}
+
+// Revisión de código 2, hallazgo 1: una escala logarítmica da el cero de float64
+// donde el valor se pierde por abajo, y el cero de verdad en su punto de
+// referencia. 10^-1000 es el menor decimal que el motor guarda; 10^-1001, no.
+func TestALogarithmicConversionPastTheSmallestDecimalUnderflows(t *testing.T) {
+	got, err := Convert(decimal.NewFromInt(-1000), "B", "1")
+	if err != nil || !got.Equal(decimal.New(1, -1000)) {
+		t.Errorf("-1000 B in 1 = %v, %v, want 1e-1000", got, err)
+	}
+	if _, err := Convert(decimal.NewFromInt(-1001), "B", "1"); !errors.Is(err, ErrUnderflow) {
+		t.Errorf("-1001 B in 1: error %v, want ErrUnderflow (10^-1001 is below the smallest decimal)", err)
+	}
+	if got, err := Convert(decimal.NewFromInt(1), "1", "B"); err != nil || !got.IsZero() {
+		t.Errorf("1 in B = %v, %v, want 0 (log10 of 1)", got, err)
 	}
 }

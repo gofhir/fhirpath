@@ -3016,6 +3016,1127 @@ currency, as under `=` (plan 027, D2).
 holds, an extension say, is not reached through it: the text's "new items (as
 determined by the equals (`=`) operator)".
 
+### A conversion is exact where it ends
+
+Measured in fhirpath.js 5.2.0 and the HL7 validator 6.10.2; battery
+`difftest/batteries/calendar-conversion` (plan 042, FP-42, FP-43, FP-44).
+
+A unit conversion, between calendar durations and through UCUM alike, gives the
+exact value, the same one by either system. FHIRPath 3.0.0 (Conversion,
+`toQuantity()`): "There is no expectation to perform rounding on the result of
+applying the UCUM conversion factor ... Applying rounding too early can result
+in un-intended inaccuracies". The text is silent on the places of a converted
+value; the rules are the engine's:
+
+- **D1: a value that ends is exact**, within 1000 places (`DecimalDigits`), at
+  its natural scale, trailing zeros dropped: `(0.000000000000000001 minute)` is
+  `0.00000000000000006 second` and `1e-36 'min'` is `6e-35 's'` (they were
+  `0.0000000000000001` and `1e-34`, which a quotient at 16 or 34 places made of
+  them). `180 'deg'` in `'rad'` has the library's 64 places.
+- **D2: a value that repeats has 34 places**, ties away from zero, the places
+  the UCUM path always kept, which the calendar path now takes (it had 16):
+  `(1 second).toQuantity('minute')` is `0.0166666666666666666666666666666667
+  minute`, the text `(1 's').toQuantity('min')` gives. A conversion that
+  ends beyond 1000 places is written as one that repeats.
+- **D3: `~` rounds once.** The precision `~` rounds to is the one recorded in
+  the table below ("`~` between two quantities": a converted value keeps the
+  precision it was written with in its own unit); the exact converted value is
+  rounded to it, never a value the conversion had rounded already:
+  `29.999999999999999999999999999999999999 seconds ~ 1 minute` is false in both
+  orders (0.49999999999999999999999999999999999833… minute is `0` at whole
+  minutes; written at 34 places it is `0.5`, which rounds to `1`), as are its
+  `'s'` and `'min'` and 18-nines forms. Ties go away from zero: `30 seconds ~
+  1 minute` and `-30 seconds ~ -1 minute` are true, `150 seconds ~ 2 minutes`
+  false. `=` and the order already compared the exact values.
+- **A3: an underflow is empty**, on both paths: a conversion whose exact value is
+  not zero and lies below 10^-1000 (`1e-1000 millisecond` in seconds) is empty,
+  as an overflow is ("Operations that cause arithmetic overflow or underflow
+  will result in empty"). One that does not end and lands between that bound
+  and what 34 places write is `0`, as it always was.
+- **A2: the operand's range is checked before the conversion**, in the
+  expression and through the API (`Quantity.ConvertTo`, `+`, `-`, `sum()`): an
+  exponent beyond `DecimalDigits` converts to nothing on either path, and is
+  never expanded.
+
+Unchanged: the chains (12 months a year, a year 365 days, a month 30 days,
+the year and month pair by `× 12`), the crossing to UCUM through
+`toQuantity()`, the granularity step (its order of magnitude, read from the rational where the decimal cannot write it), `timezoneOffsetOf()`'s
+16-place hours, log units (`1 'B' = 10 '1'` empty, `~` false) and the
+`EqualityIndex` keys, which stay on exact rationals.
+
+What it costs, `types/calendar_conversion_bench_test.go` against main (Apple M4
+Pro, main and branch binaries run alternately, 7 runs, medians; time and
+allocations within 1.5 times of main on every row; the repeating conversion
+measures an uncached operand, `2 seconds` to a minute, as `1 second` is a value
+the ratio keeps written): one conversion to a longer unit 170 to 216 ns (1.27
+times, 9 allocations in both), to a shorter one 253 to 160 ns, a year against a
+month 164 to 175 ns, a UCUM conversion unchanged (1231 to 1195 ns); `+` 525 to
+314 ns; `~` between calendar units 539 to 390 ns (hour and minutes), 691 to 440
+ns (seconds and a minute) and 634 to 421 ns (a year and days); `sum()` and
+`avg()` over 10,000 quantities 1.68 to 1.16 ms and 1.76 to 1.31 ms, with two
+fifths fewer allocations. A calendar ratio is found once per pair of units, a
+value that is one unit of one is that ratio, and a quotient that does not end
+is written by a long division in 64-bit words.
+
+Expected answers are written by hand from H1-H4, the texts and the operands'
+written places: `conformance/computed_places_test.go` (T1, T5, T6),
+`types/decimal_places_test.go` (T2, a property test against `big.Rat`),
+`corpusdiff/computed_places_test.go` (T3: the decimals of the official R4, R4B and
+R5 examples, 386, 393 and 408, written back at their places by `* 1`, `+ 0`,
+`- 0` and `/ 1`) and `difftest/computed_places_test.go` (T4).
+
+## A resource's number is read by JSON's grammar
+
+RFC 8259 §6: "number = [ minus ] int [ frac ] [ exp ]", with "int = zero /
+( digit1-9 *DIGIT )", "frac = decimal-point 1*DIGIT" and "Leading zeros are
+not allowed". FHIR R4 and R4B's decimal regex is that grammar,
+`-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`; R5's is "informative, not
+normative", and malformed (a stray `}` closes its exponent). The decoder
+read more than that, inherited from shopspring/decimal v1.4.0: `-.5`, `5.`,
+`01`, `007.50`, `1.e5` were numbers, and an untyped `01` the Integer 1 (#238).
+
+A number token outside the grammar, which jsonparser still hands over
+(`-.5`, `5.`, `01`, `1.e5`, `-`, `1e`, `1.5.5`, `0x1`, `1_000`; not `.5` or
+`+1`, which it refuses), is no number and reads as `null` does: the
+primitive has no value, and its element (`_valueDecimal`, with its id and
+extensions) is kept, which `1x` and `0e` lost before. This holds where a
+number becomes a value (untyped, a declared decimal, a System type, a
+Quantity's or a Money's value, a Quantity's detection) and where two objects
+are compared with `=` and `~`: an object holding one compares as if `null`
+stood there. The engine validates no document, and checking one is the
+caller's work: a token that holds a byte of JSON's structure (`1:5`, `1"5"`,
+`1{2`) breaks the document for jsonparser itself: its `Get` loses the keys
+after `1:5` that `ObjectEach` still reads, and fails on a root holding `1"2`
+or `1{2`, which then reads as empty, as on main. Such a document is read as
+jsonparser reads it, as `1 2` is. `toDecimal()`, `convertsToDecimal()`, `ParseDecimal` and
+`NewDecimal` read strings by their own forms and keep their accept set.
+
+Measured (2026-10-31, `difftest/batteries/resource-number-grammar/refused/measure.sh`):
+fhirpath.js 5.2.0 never receives such a resource, because `JSON.parse`
+refuses every form. The HL7 validator 6.10.2 reads those its decoder takes
+(`-.5 + 1` is `0.5`, `007.50 + 1` is `8.50`, `01 + 1` is `2`), which the
+text does not support, and ends the evaluation on the rest (`-`, `1e`,
+`1.5.5`, `0x1`, `1_000`). The numbers JSON admits read alike in the three
+engines (`make three-engine BATTERY=batteries/resource-number-grammar/battery.tsv`).
+An object holding such a token is written with `null` in its place, as it
+is read.
+
+The grammar is written in the engine (`types/json_number.go`), an exception
+to reading everything from the packages, as the FHIR temporal forms are.
+
+## What a declared integer type reads (#251)
+
+FHIR JSON (json.html §2.1.6.4.2): "The FHIR types integer, unsignedInt,
+positiveInt and decimal are represented as a JSON number … and all other
+types (including integer64) are represented as a JSON string". The R5
+datatypes page gives `integer64` "A signed integer in the range
+-9,223,372,036,854,775,808 to +9,223,372,036,854,775,807 (64-bit)", as
+"JSON String". The page does not say what a primitive written as the other
+JSON type reads as.
+
+`is Integer` is false for every FHIR `integer`, valid ones included, in the
+three engines: a FHIR `integer` is not a `System.Integer`. `is FHIR.integer`
+is the question, true here and in fhirpath.js for `1.5`, `1.0` and `100`
+alike; the validator answers false for all three.
+
+A number outside the form of `integer`, `unsignedInt` or `positiveInt`
+(`1.5`, `1e2`, `1.0`, `-1.5e1`) or outside its range (`2147483648`, a
+`positiveInt` `0` or `-1`, `9223372036854775808`) is read as the number it
+is, typed as declared, as a date outside its form is the string it is
+(#231): `1.5 + 1` is `2.5`, `1e2 + 1` is `101`, `1.0 = 1` is true, and
+`toInteger()` of `1.5` and of `1.0` is empty (`toInteger()` takes no
+Decimal). fhirpath.js reads alike (but has lost the text of `1e2`, JS-8, and
+reads `(1.0).toInteger()` as `1`); the validator ends the evaluation on
+arithmetic over them, and where it answers it reads `1.5` (`= 1.5` true),
+though `1.0 = 1` is false there. Integer is 64 bits
+here by decision (below), so no range is checked.
+
+An `integer64` is written as a JSON string, and is read as the Integer it
+writes when `strconv.ParseInt(s, 10, 64)` reads it: `[+-]?[0-9]+` within
+int64. `"5"`, `"+5"`, `"-0"`, `"01"`, `"-5"`, `"9223372036854775807"` and
+`"-9223372036854775808"` are Integers typed `integer64`, which computes and
+compares as one (`"5" + 1` is `6`, `"+5" = 5` is true); an Integer keeps no
+source text, so `"+5".toString()` is `5`. `" 5"`, `""`, `"1e2"`, `"1.5"`,
+`"5x"` and a string past int64 are no value of the type, and stay the string
+they are, typed `integer64`, as #231 reads a value outside its form: no
+arithmetic, `toString()` the text as written. That differs from a JSON number
+past int64 in an `integer`, which is a number and so a Decimal: the string is
+the type's own form, the number is not. The form is how gofhir/models reads an
+`integer64`; fhirpath.js reads these strings through BigInt, which also takes
+`" 5"` and `""` (as 0), which json.html rules out ("string values can never
+be empty"); the validator ends the evaluation or answers as for a string. The
+rule is in `fhirString`: with a model it holds wherever a type is declared;
+without one, through a choice's `.value`, which its suffix types. A choice key
+named directly (`valueInteger64`) is read untyped without a model, as
+`valueDecimal` is. R4 and R4B have no `integer64`:
+`Attachment.size` is an `unsignedInt` there, and a string stays a String
+typed `unsignedInt`, as the packages type its `value` `System.String` (SPEC-8).
+
+An `integer` written as a JSON string (`"1"`) stays the string it is, typed
+`integer`: `+ 1` ends the evaluation and `= 1` is false. The references do
+not read it as a number consistently: fhirpath.js's `+ 1` is `2` by
+JavaScript's coercion, and on `= 1` this engine and fhirpath.js answer false
+while the validator answers true.
+
+Whole-object `=` compares the JSON as written, untyped: two Attachments whose
+`size` is `"5"` and `"+5"` are unequal while their sizes are equal. A known
+split, out of scope. Whole-object `~` with a model reads each child as
+navigation types it (see [`~` types a complex value's children as navigation
+does](#-types-a-complex-values-children-as-navigation-does)), so the two
+Attachments are equivalent; without a model it compares the JSON untyped, as
+`=` does.
+
+The rule names `integer64` in `fhirString`, an exception to reading
+everything from the packages, from json.html's prose: of the types FHIR
+writes as a JSON string it is the only one whose value is an integer. The
+evaluator's `fhirPathSpecMap` is hardcoded alike and stays a follow-up.
+
+Measured (2026-11-02, `difftest/batteries/declared-integer`): fhirpath.js
+5.2.0 and the HL7 validator 6.10.2.
+
+## Without a model, a FHIR type is a guess
+
+A value read from a resource is typed by the model: `Patient.gender` is a
+`code`, `Patient.telecom.rank` a `positiveInt`. With no model there is no
+StructureDefinition to say so, and the value carries only the System type its
+JSON gives it, a `String` or an `Integer`. Where a question names a System type
+this engine and fhirpath.js 5.2.0 with no model answer alike:
+`Patient.gender is String` is true and `Patient.gender.type().name` is
+`String`.
+
+A question naming a FHIR type (`is code`, `is positiveInt`,
+`ofType(integer64)`) has no answer to give then. fhirpath.js ends it with an
+internal error (`Cannot read properties of undefined (reading
+'availableTypes')`). This engine guesses by the System type the FHIR type
+converts to: any `String` is taken for a `code`, any `Integer` for an
+`integer64`. The guess is right for `Patient.gender is code` and wrong for
+`Patient.telecom.value is code` (a `string`, false with a model) and for
+`Patient.descendants().ofType(integer64)`, which keeps every Integer.
+
+The table behind the guess (`fhirPathSpecMap`, `eval/evaluator.go`) is only
+consulted with no model: with one, the model answers every type question. So
+for FHIR resources, pass the model (`fhirpath.WithModel`) whenever an
+expression asks about a FHIR type. Measured by
+`difftest/batteries/no-model/measure.js` and held by
+`conformance/no_model_types_test.go`.
+
+`ofType(System.X)` is answered as `is()` answers it (see [ofType() of a FHIR
+primitive by a System type](#oftype-of-a-fhir-primitive-by-a-system-type)), and
+with no model the answer depends on how the element was read:
+
+| With no model | Answer |
+|---|---|
+| `birthDate.ofType(System.Date)` | the date: a plain element is a `Date` by its JSON |
+| `birthDate.ofType(System.DateTime)` | empty |
+| `meta.profile.ofType(System.String)` | the canonical: a plain element is a `String` |
+| `extension.valueCode.ofType(System.String)` | the code: reached by its key name it is a plain element, a `String` by its JSON |
+| `extension.value` on a `valueDate`, `.ofType(System.DateTime)` | empty: a choice is a `date` by its key, a FHIR primitive, and no System type keeps it |
+| `extension.value` on a `valueDate`, `.ofType(date)` | the date |
+| `extension.value` on a `valueUrl` or `valueCode`, `.ofType(System.String)` | empty |
+| `extension.value` on a `valueInteger64`, `.ofType(System.Long)` | empty |
+
+## ofType() of a FHIR primitive by a System type
+
+`ofType(System.X)`, X a System type other than `Any`, keeps no FHIR primitive
+the model does not type as a System type, in R4, R4B and R5 alike, with a model.
+`Patient.name.given.ofType(System.String)` is empty; `ofType(FHIR.string)` and
+`ofType(string)` keep the given names; `given.select(getValue()).ofType(System.String)`,
+a System value, keeps its strings. `ofType(System.Any)` keeps every item. This is
+plan 038, and it **reverses plan 017**, which released in v1.16.7 and kept a
+FHIR primitive under the System type the version's conversion table maps it to.
+
+**The text.** FHIRPath 3.0.0 defines `ofType()` and `is` with the same words,
+"of the given type or a subclass thereof". The FHIR FHIRPath page, "Using FHIR
+types in expressions" (R4 and R4B 2.9.1.2, R5 2.1.9.1.2), says the engine
+"will automatically convert the value of FHIR types representing primitives to
+FHIRPath types when they are used in expressions according to the following
+mapping" (the table below), makes `is()` the primary exception, and R5 adds:
+"Note that ofType() does not have such restrictions - both of the following are
+valid: `Patient.name.given.ofType(FHIR.string)`,
+`Patient.name.given.ofType(System.string)`". R4 and R4B say the same of `as()`
+and nothing of `ofType()`. Neither states a result for the second example:
+"valid" may mean "keeps the given names" (plan 017) or "raises no error" (plan
+018's reading 3, for `as()`). The R6 build resolves it (`fhir-r6-build`,
+FHIR-53948, commits `30103d30072e` and `f9c7a1c1ab3a`): the engine converts "to
+FHIRPath types when the function or operator requires a system primitive type",
+and the examples read `Patient.name.given.ofType(FHIR.string)   // returns all
+the given names (as they are fhir strings)` and
+`Patient.name.given.ofType(System.String) // {} ; returns the empty set, as
+these are not System.String values`. A type filter requires no System type, so
+no conversion applies.
+
+**A reading choice for R4, R4B and R5, not an HL7 ruling.** The published texts
+of those releases are ambiguous and the references split: the HL7 validator
+6.10.2 keeps no FHIR primitive under a System type (JAVA-17, withdrawn as a
+defect for this part), fhirpath.js 5.2.0 keeps them by the table (JS-15). The
+project follows R6's explicit answer for every version, as plan 018 did for
+`as()` with both references and plan 037 did for `ofType(System.Quantity)`: so
+`is`, `as` and `ofType` give one answer to one question. The R6 build is not
+published, and its change log is against 6.0.0-ballot5.
+
+**What `ofType()` does.** With a model, a FHIR primitive is kept under a System
+type only when the type the engine gives it is that System type: the type
+`is()` reads, the System name canonicalized first. No conversion table is
+consulted.
+
+- **Spelling.** The namespace is `System`, written so; the name ignores case,
+  so R5's `System.string` is System.String, and unqualified it is capitalized as
+  FHIRPath names its types (`String`, `DateTime`). `system.String` and
+  `SYSTEM.String` are not `System`, so a namespace not spelled exactly so
+  names no System type: an error with a model ("does not resolve to a type in
+  the model"), and no match with none. The unqualified `Long` stays an error
+  with a model. (Plan 017's D4d, unchanged.)
+- **An element the model types as a System type** (`Element.id`, `Resource.id`,
+  `Extension.url`, whose type code is `System.String`) is answered as `is()`
+  answers it: with a model that implements `FHIRTypes` (gofhir/models), by the
+  `structuredefinition-fhir-type` of its path, a `string` staying System.String
+  (see [Where this engine follows the HL7 validator](#where-this-engine-follows-the-hl7-validator-over-the-specification-text)).
+  R4's `Patient.id.ofType(System.String)` keeps the id; R4B's and R5's, typed
+  `id`, drop it, as does `Extension.url`, a `uri`. A model without `FHIRTypes`
+  reads each as System.String. This changes R4B and R5's answer for
+  `Patient.id` and `name.id` from plan 017's, which kept them by name.
+- **A primitive with only its element** (`_birthDate` alone) has no value, so
+  `ofType(System.X)` drops it. `ofType(date)` and `ofType(System.Any)` keep it.
+- **`getValue()`** exposes the System value a primitive holds, which
+  `ofType(System.X)` keeps by that value's own type. It is not the conversion
+  table's: `birthDate.getValue()` is a System.Date, kept by `System.Date` and
+  dropped by `System.DateTime`, where the table maps `date` to DateTime;
+  `dateTime` and `instant` values are DateTime. Recorded, not changed.
+- **`funcs.Get("ofType")`**, the public registry, asks the same matcher.
+- **The tables** (`eval.PrimitiveConversion`, below) stay, as the
+  specification's mapping and part of the v1 API: no type operator reads them.
+
+**What does not change.** `is()` and `as()`; `ofType()` by a FHIR name
+(`ofType(string)`, `ofType(FHIR.code)`), which still requires the declared
+type; System values, a literal or a function's result, which match System types
+only; complex types, Quantity among them (plan 037); and a plain element read
+with no model, below.
+
+**Migrating from v1.16.7.** `ofType(System.X)` and the unqualified `ofType(String)`,
+`ofType(DateTime)`... over data read from a FHIR resource stop keeping the FHIR
+primitives. Where the expression meant the FHIR items, name the FHIR type:
+`value.ofType(dateTime)` or `ofType(FHIR.dateTime)` for a dateTime choice,
+`given.ofType(string)`. Where it meant the System values, convert them:
+`given.select(getValue())` or `given.select(toString())` for a collection; a bare
+`given.toString()` raises `SingletonExpectedError` on two names, and is for a
+singleton. `ofType(System.Any)` and `ofType(Any)` keep every item.
+
+**The mapping the pages give**, kept as data (`eval.PrimitiveConversion`) and
+held to each version's text by `TestConversionTable`; no type operator reads it:
+
+| FHIRPath type | R4 and R4B | R5 |
+|---|---|---|
+| System.Boolean | boolean | boolean |
+| System.String | string, uri, code, oid, id, uuid, sid, markdown, base64Binary | string, uri, code, oid, id, uuid, markdown, base64Binary |
+| System.Integer | integer, unsignedInt, positiveInt | integer, unsignedInt, positiveInt |
+| System.Long | | integer64 |
+| System.Decimal | decimal | decimal |
+| System.DateTime | date, dateTime, instant | date, dateTime, instant |
+| System.Time | time | time |
+
+canonical, url and xhtml are in neither table, so they convert to no System
+type. The Quantity row is a complex type and not this section's (plans 036 and
+037: see below).
+
+**Measured before plan 038** (2026-11-02, `difftest/batteries/primitive-type-operators`, R4 and
+R5 alike; this engine as it was before plan 017):
+
+| `ofType(...)` | This engine | fhirpath.js 5.2.0 | HL7 validator 6.10.2 |
+|---|---|---|---|
+| `gender` (code), `implicitRules` (uri), `language` (code) `.ofType(System.String)` | `[]` | the value | `[]` |
+| `meta.profile` (canonical) `.ofType(System.String)` | `[]` | `[]` | `[]` |
+| `name.given` (string) `.ofType(System.String)` | the value | the value | `[]` |
+| `telecom.rank` (positiveInt) `.ofType(System.Integer)` | `[]` | the value | `[]` |
+| `birthDate` (date) `.ofType(System.DateTime)` | `[]` | the value | `[]` |
+| `birthDate` (date) `.ofType(System.Date)` | the value | `[]` | error |
+| `meta.lastUpdated`, `Observation.issued` (instant) `.ofType(System.DateTime)` | `[]` | the value | `[]` |
+| `active` (boolean) `.ofType(System.Boolean)` | the value | the value | `[]` |
+| Unqualified `ofType(String)`, `ofType(Integer)`, `ofType(DateTime)` | as qualified, by name | as qualified | error |
+| `given.ofType(System.string)` (the R5 example) | the value; `[]` with no model | error | error |
+
+fhirpath.js implemented the table as written on every row. This engine kept
+only string, boolean, date and decimal, and only because their names are
+spelled like a System name (FP-17). Plan 017 then followed the table, and plan
+038 reversed it, for the reasons above.
+
+**Measured for plan 038** (2026-12-24, `difftest/batteries/oftype-system-type`,
+620 rows, R4 and R5 models, this engine, fhirpath.js 5.2.0, HL7 validator
+6.10.2 with `-jobs 2`): this engine answers all 620 rows as the rules of
+the plan say (`expected.tsv`: ordered values written from the rules and the
+fixtures before the run, held by
+`TestTheOfTypeSystemTypeBatteryAnswersAsTheRulesSay`). Against the references 307
+rows agree and 313 differ, classified by spelling and observed triple (this
+engine / fhirpath.js / validator):
+
+- 206, empty / empty / error: the validator raises an error where the other two
+  are empty: the unqualified System names (`ofType(Boolean)`, `Integer`,
+  `Decimal`, `Date`, `DateTime`, `Time`, `String`; 148 rows) and the qualified
+  `System.Date` (58 rows, on plain elements and choices alike). JAVA-17, open
+  for this part.
+- 51, empty / value / empty: fhirpath.js keeps the primitive by the table under
+  `System.String`, `Boolean`, `Integer`, `Decimal`, `DateTime` and `Time`, R5's
+  `Patient.id` and `name.id` included; this engine and the validator are empty
+  (JS-15).
+- 21, empty / value / error: an unqualified name (20) and `System.Long` on an
+  integer64 (1), which fhirpath.js keeps and the validator rejects.
+- 25, empty / error / error: `System.string` (23) and `System.STRING` (2), R5's
+  own example, rejected by both references and a System.String here (017 D4d).
+- 3, value / error / error: R4's `Patient.id.ofType(System.string)` (kept here as
+  a System.String) and `Patient.birthDate.ofType(System.Any)` on a primitive with
+  only its element (2): both references reject `System.Any`.
+- 3, R4's `Patient.id.ofType(System.String)`, `Patient.id.ofType(String)` and
+  `Patient.name.id.ofType(System.String)`: kept here and by fhirpath.js, dropped
+  (2) or rejected (1, the bare `String`) by the validator, whose `is()` answers
+  true for them (JAVA-17 note).
+- 2, value / empty / value: `birthDate.ofType(date)` of a primitive with only its
+  element, kept here and by the validator (it renders `[null]`), dropped by
+  fhirpath.js.
+- 2, `descendants().ofType(System.String).count()`: this engine 1 (R4, `name.id`)
+  or 0 (R5), the validator 0, fhirpath.js 4.
+
+**A rule-5 exception.** The two tables are written in Go (`eval`'s
+`PrimitiveConversion`; since plan 038 no type operator reads them) and not read
+from the models, which do not carry them:
+the packages type unsignedInt and positiveInt `System.String` (SPEC-8), date
+`System.Date`, R5's integer64 `System.Integer`, so reading them would give
+other answers than the text. `TestConversionTable`
+(`conformance/conversion_table_test.go`) parses the table out of the pinned
+texts of R4, R4B and R5 (`SPEC_SOURCES`, `fhir-r4b` among them) and fails on
+any difference, a row more or fewer; with `SPEC_SOURCES_REQUIRED` set, as in
+CI's pinned-source step, a missing text, anchor or header fails too. sid
+reaches no model, so that test alone covers it.
+
+**A rule-5 exception.** `quantityTypes` (`types/object.go`) names Quantity and
+the six types that derive from it (Age, Count, Distance, Duration,
+SimpleQuantity, MoneyQuantity) by hand, and is not read from a model. The
+`types` package holds no model, and the public `NewObjectValueWithType` works
+without one. The list is tied to the specification by tests instead:
+`TestQuantityTypesAreTheSpecifications` (`corpusdiff`) derives the set from
+the `baseDefinition` chain of the pinned R4, R4B and R5 core packages and
+requires `AsQuantity` and the model's `IsSubtype` to agree with it for every
+type in the package (resources, primitives, complex types and profiles), and
+`TestQuantityTypesFollowTheModels` (`conformance`, run by CI) walks the types
+each of the three models declares (from the resources, through their elements,
+the choice types and the ancestry up to Element or Base, plus the abstract
+types no element or ancestry chain reaches, MetadataResource and
+CanonicalResource, and the quantity profiles) and requires the same
+agreement. The models expose no list of all their types, so the walk is a
+best reach; `TestQuantityTypesAreTheSpecifications` is the exhaustive check
+over every type in the pinned packages, run locally, not in CI (FP-29, plan
+033).
+
+**A rule-5 exception.** `IsAbstractResourceType` (`types/object.go`) names
+Resource, DomainResource, CanonicalResource and MetadataResource by hand: the
+union of the abstract resource types of R4, R4B and R5 (the last two exist only
+in R5). It is not read from a model, because the `types` package holds none and
+the models' `IsAbstract` is still missing (MOD-1). The abstract complex types
+(Element, BackboneElement, DataType, Base...) are not resources and stay out.
+The list is tied to the specification by tests instead:
+`TestAbstractResourceTypesAreTheSpecifications` (`corpusdiff`) derives the set
+from the `abstract`, `kind` and `derivation` of the pinned R4, R4B and R5 core
+packages, requires the function to agree with it for every definition in each
+package, logical models included (MetadataResource, which R4 holds only as a
+logical model, is covered by the next check instead), and requires the names a
+version lacks to be declared by no element, in the snapshot or the differential,
+of its non-logical definitions;
+`TestAbstractResourceTypesFollowTheModels` (`conformance`, run by CI) requires
+every type it reports, over the types the three models declare, to be Resource
+or a subtype, no concrete resource to be reported, and every element at every
+path the walk reaches, nested backbones included, whose declared type it
+reports to be declared Resource. As with the quantity types, the models expose no list
+of their types, so the walk is a best reach and the `corpusdiff` test is the
+exhaustive one, run locally, not in CI (FP-18, plan 035).
+
+**Without a model**, a plain element read from the resource is a FHIR
+primitive that carries the System type its JSON gives it, and is answered by
+that name, as `is()` answers it: `birthDate.ofType(System.Date)` keeps it,
+`ofType(System.DateTime)` drops it, `meta.profile.ofType(System.String)` keeps
+it (plan 017's D6, unchanged). A choice carries its FHIR type from its key
+(`valueDate` is a `date`) and is a FHIR primitive of that type, which no System
+name keeps, as `is(System.DateTime)` is false of it: `extension.value` on a
+`valueDate`, `.ofType(System.DateTime)`, is empty (plan 038; it kept the date,
+by the R4 table, up to 1.16.7). The same key reached by name,
+`extension.valueCode`, is a plain element, typed `String` by its JSON, and kept
+by `System.String`; `extension.first().value` over the same `valueCode` is typed
+`code` by its key and dropped. The two differ because only the choice tells its
+FHIR type; see [Without a model, a FHIR type is a
+guess](#without-a-model-a-fhir-type-is-a-guess). `fhirPathSpecMap` answers
+`is()` and nothing here.
+
+## as() of a FHIR primitive by a System type, in every version
+
+R4 and R4B (fhirpath.html 2.9.1.2), right after the exception for `is()`:
+"Note that as() does not have such restrictions - both of the following are
+valid: `Patient.name.given.as(FHIR.string);`
+`Patient.name.given.as(System.string);`". R5 (2.1.9.1.2) says the same of
+`ofType()`, and rewrote the invariant `Observation-code-value-date` from
+`value.as(DateTime) | value.as(Period)` to
+`value.ofType(dateTime) | value.ofType(Period)`.
+
+The text admits three readings:
+
+1. R4 and R4B let `as()` keep a FHIR primitive by the System type it
+   converts to, and R5 moved that permission to `ofType()`.
+2. R5 moved the sentence only because its example, `given` (0..*), breaks
+   `as()`'s new singleton rule, so a singleton keeps the permission in R5.
+3. "Valid" means only that no error is raised: `as()` answers as `is()`
+   answers, which for a FHIR primitive and a System type is false.
+
+This engine follows the third, in every version: `as(System.X)`, `as(X)`
+for a System name, and the `as` operator answer as `is()`. That is what both
+references answer, in R4 and in R5, and neither splits by version
+(battery `difftest/batteries/as-system-type`, 44 cases, R4 and R5 models,
+2026-11-03):
+
+| With a model, R4 and R5 | fhirpath.js 5.2.0 | HL7 validator 6.10.2 | This engine |
+|---|---|---|---|
+| `Patient.gender.as(System.String)` | `[]` | `[]` | `[]` |
+| `Patient.birthDate.as(System.DateTime)` | `[]` | `[]` | `[]` |
+| `Patient.telecom.rank.as(System.Integer)` | `[]` | `[]` | `[]` |
+| `Patient.name.given.first().as(System.String)` | `[]` | `[]` | `[]` |
+| `Observation.value.as(System.DateTime)` | `[]` | `[]` | `[]` |
+| `Patient.gender.ofType(System.String)` | `[male]` | `[]` | `[]` (plan 038; `[male]` from plan 017 to 1.16.7) |
+
+Where the references part, neither reads 1 or 2:
+
+- The validator raises an error for the unqualified `as(String)`,
+  `as(Date)`, `as(DateTime)` and `as(Boolean)`. In R4 only, its operator
+  `Observation.value as DateTime` keeps the value.
+- fhirpath.js keeps R5 `Patient.id.as(System.String)`.
+
+Reading 1 would leave this engine alone against both references in R4 and
+R4B, for a permission the text does not state unambiguously. Plan 018 pointed
+to `ofType()` for keeping a FHIR primitive by the System type it converts to;
+plan 038 withdrew that, as the R6 build answers `ofType(System.String)` with
+`{}` too: see the section above. R4's `Resource.id`, which the R4 model types
+`System.String`, is a System string and is kept by `as(System.String)` in R4,
+as in both references.
+
+The decision is recorded in `docs/plans/018-as-primitive-by-version.md`.
+
+## A FHIR Quantity is no System.Quantity to is() and as(), nor a System quantity a FHIR.Quantity
+
+FHIR's FHIRPath page ends its conversion table with the row `FHIR.Quantity`
+to `System.Quantity (see below)`, and says the conversion is explicit for
+`is()` (`Patient.name.given.is(System.string).not()`); FHIRPath 3.0.0 prefixes
+"the system types defined within FHIRPath directly" with `System`. Plan 018
+left a FHIR primitive's `as()` by a System type to answer as `is()`; plan 036
+carries that to the table's last row. A battery of 132 cases
+(`difftest/batteries/quantity-type-operators`, R4 and R5 models, fhirpath.js
+5.2.0 and the HL7 validator 6.10.2, 2026-12-23) says what both references
+answer.
+
+- **D1.** An item read from the resource as a FHIR complex type, Quantity, Age,
+  Duration, SimpleQuantity, is no type of the System namespace:
+  `is(System.Quantity)`, `is System.Quantity`, `as(System.Quantity)` and
+  `as System.Quantity` answer false or empty, in R4, R4B, R5 and without a
+  model. Both references answer so for the operator, fhirpath.js for every form.
+- **D2.** A System quantity, a literal, a computed value or `toQuantity()`, is no
+  type of the FHIR namespace: `is(FHIR.Quantity)`, `is FHIR.Quantity`,
+  `as(FHIR.Quantity)`, `as FHIR.Quantity` and `ofType(FHIR.Quantity)` answer false
+  or empty, as `'abc'` is no `FHIR.string`. This one reaches `ofType()`.
+- **D3.** `ofType(System.Quantity)` was left as it was by this plan, with no text
+  to decide it, and logged as FP-35. Plan 037 decided it:
+  [ofType(System.Quantity) keeps no FHIR item](#oftypesystemquantity-keeps-no-fhir-item).
+- **D4.** Only names written with an explicit `System.` or `FHIR.` qualifier
+  change. The unqualified `Quantity`, `Any`, `System.Any` (every item) and
+  `System.quantity`, which both references reject with an error and this engine
+  answers false or empty, are as they were.
+
+The rule is one of namespaces, a complex FHIR item against `System.` and a
+System value against `FHIR.`, and writes no type name. Where the references part
+(the function form `.is(System.Quantity)` true in Java) the rows are under
+[Measured, and not followed](#measured-and-not-followed). The decision is
+recorded in `docs/plans/036-quantity-system-type.md`.
+
+## ofType(System.Quantity) keeps no FHIR item
+
+`ofType(System.Quantity)` over a FHIR Quantity, or an Age, Duration, Distance,
+Count, SimpleQuantity or MoneyQuantity, whatever its units, is empty, in R4,
+R4B, R5 and without a model. A System quantity (a literal, a computed value,
+`toQuantity()`) is kept. `ofType(Quantity)`, `ofType(FHIR.Quantity)` and
+`ofType(System.Any)` are as they were.
+
+**The text.** What the R6 build states explicitly is two things. The
+conversion of a FHIR value to a System type applies "when the function or
+operator requires a system primitive type" (the Quantity row of the table reads
+`FHIR.Quantity` to `System.Quantity (see below)`), and, for primitives only, the
+sentence "ofType() does not have such restrictions - both of the following are
+valid" now carries annotated examples: `Patient.name.given.ofType(FHIR.string)`
+returns the given names "as they are fhir strings", and
+`Patient.name.given.ofType(System.String)` is `{}`, "as these are not
+System.String values". The build is `fhir-r6-build` in `SPEC_SOURCES` (`HL7/fhir`
+`source/fhirpath.html` at `842b5d9296e9b1eeda2a728795ac50099cd3f62f`); the
+clarification is FHIR-53948, "Clarification in Using FHIR Types in Expressions"
+(commit `30103d30072e`, 2026-11-12, the examples annotated in `f9c7a1c1ab3a`,
+2026-11-13). The build does not state the Quantity case. That a type filter
+requires no System type, so that no conversion applies to a FHIR Quantity under
+`ofType(System.Quantity)`, is inferred from the narrowed clause: the chosen
+reading, below. The build still says `Patient.id is System.String` (SPEC-10 in
+`docs/upstream-findings.md`), which this engine answers by the model's type, as
+plan 038 records. The build is not published, and its change log is
+against 6.0.0-ballot5, so it says nothing of R4, R4B or R5.
+
+**A reading choice, not an HL7 ruling, for R4, R4B and R5.** The sentence is the
+one plan 018 read as "valid" meaning "raises no error" (its reading 3), with both
+references, for `as()`. The R6 editors wrote down that reading; the HL7 Java
+engine already answers so for a FHIR Quantity and a FHIR primitive. This engine
+follows it in every version, so that `is`, `as` and `ofType` give one answer to
+one question (`Observation.value is System.Quantity` is already false, plan 036).
+The rule is one of namespaces, as plan 036's D1, and writes no type name: a FHIR
+complex item is no System type, so only an explicit `System.` name drops it.
+
+**The rule for deciding.** The text decides where it is explicit, even against
+two agreeing references; the references decide only where the text is silent or
+ambiguous; and the current build of the specification is checked before deciding
+or reporting. (The rewrite of rule 1 to say so is its own increment.)
+
+**Primitives follow.** Plan 037 left `ofType(System.String)` over a FHIR
+primitive as plan 017 had it, a deliberate inconsistency pinned by a test. Plan
+038 reviewed 017 under the same rule and made the primitives answer as the
+Quantities do: see [ofType() of a FHIR primitive by a System
+type](#oftype-of-a-fhir-primitive-by-a-system-type).
+`TestPrimitivesAndQuantitiesUnderSystemNamesAnswerAlike` holds that a FHIR
+string, date, Quantity and Age under their System names answer alike in every
+form.
+
+**Not in this plan.** FHIR-53950 (the Quantity mapping needs "a valid code" and
+the UCUM system or the FHIRPath calendar system) affects `=`, and is its own
+increment.
+
+fhirpath.js 5.2.0 keeps a FHIR Quantity here (JS-14); the row is under
+[Measured, and not followed](#measured-and-not-followed). The decision is
+recorded in `docs/plans/037-oftype-system-quantity.md`.
+
+## Integer is 64 bits here, and there is no Long
+
+The specification gives `Integer` the range -2^31 to 2^31-1, and adds a `Long`
+for -2^63 to 2^63-1 with literals of its own — `45L` — together with `toLong`
+and `convertsToLong`. All of that is marked Standard for Trial Use: content the
+specification says has not received significant implementation experience.
+
+This engine holds an `Integer` in Go's `int64`, so it already accepts the whole
+range `Long` was introduced for, and says `Integer` when asked:
+
+    3000000000                        // 3000000000
+    3000000000.type().name            // Integer
+    3000000000 is Integer             // true
+    2147483647 + 1                    // 2147483648
+    '3000000000'.convertsToInteger()  // true
+
+A conforming engine would answer `{ }` to the first and `false` to the last,
+since neither value fits an Integer. Narrowing to 32 bits would be a change to
+what callers already rely on — FHIR itself has an `integer64` type, and a
+`Bundle.total` or an `Observation.valueInteger` beyond two billion is data, not
+a mistake — and it would trade a range that works for one that needs a second
+type to get it back.
+
+So `Long` is not implemented, and `45L` does not parse. `toLong()` and
+`convertsToLong()` are `toInteger()` and `convertsToInteger()` under another
+name, decided with the maintainer in the conversions area: they give an
+Integer of the same 64-bit range, so `'5000000000'.toLong()` is `5000000000`,
+and only `is System.Long` tells them apart. Up to 1.15.1 they did not exist.
+The divergence is the range of `Integer`, recorded here rather than left for
+someone to discover from a surprising answer.
+
+Arithmetic that crosses either end of that range answers empty, as the
+specification says it does: "Operations that cause arithmetic overflow or
+underflow will result in empty (`{ }`)".
+
+    9223372036854775807 + 1           // { }
+    -(-9223372036854775807 - 1)       // { }
+    (-9223372036854775807 - 1).abs()  // { }
+    (9223372036854775807 | 1).sum()   // { }
+    -9223372036854775807 - 1          // -9223372036854775808
+
+The same holds for `-`, `*`, `div`, unary `-`, `abs()`, `sum()` and
+`aggregate()` over `+`; the ends of the range are values. `toInteger()` takes
+no decimal at all: see [Conversions](#conversions). `div` and `mod` over decimals truncate the
+decimal itself: `100000000000000000000.0 div 1.0` is
+`100000000000000000000`, where it wrapped to `7766279631452241920`, and
+exactly, where a quotient rounded to 16 places first made
+`0.99999999999999999 div 1.0` 1 and its `mod` negative. The least Integer has
+no literal: a literal has no sign, `9223372036854775808` past the range is read
+as a Decimal, and `-` negates it, so `-9223372036854775808` is a Decimal;
+`-9223372036854775807 - 1` is the Integer. Up to 1.13.4 the sum
+wrapped, as Go's `int64` does, to `-9223372036854775808`. `ceiling()`,
+`floor()` and `truncate()` read a decimal as itself, where a float held
+`9007199254740993.5` as `9007199254740994`, and answer empty past the range. A
+literal too large for `int64` is read as a `Decimal`, which is why
+`9223372036854775808` answers with itself.
+
+The HL7 validator holds an Integer in 32 bits and wraps: `2147483647 + 1` is
+`-2147483648` there. That is not followed; see
+[Measured, and not followed](#measured-and-not-followed).
+
+## Where this engine follows the HL7 validator over the specification text
+
+The HL7 validator is what a FHIR server's users check their resources against.
+Where its FHIRPath answers differ from what the specification text says, an
+engine that follows the text accepts what the validator rejects, or the other
+way round, and the server built on it cannot be used in its place. So where
+the two disagree, this engine answers as the validator does, and each such
+case is recorded here: what the validator answers, measured, the version it
+was measured in, and the text it departs from. A test pins each answer, so a
+validator release that changes one shows up when it is measured again.
+
+Only an answer can be followed. Where the validator ends in an exception, or
+gives two answers that cannot both hold — an equality that is not symmetric,
+a string that converts to a date it cannot make — the engine keeps its own.
+Where fhirpath.js answers otherwise and the text bears it out, the engine
+gives that answer, as rule 1 under
+[When 2.0.0 and 3.0.0 disagree](#when-200-and-300-disagree) has it; a coherent
+answer is set aside only for the reasons that rule names. Either way the case
+is recorded under [Measured, and not followed](#measured-and-not-followed).
+The entries below are those where the text says nothing the libraries'
+answers can be checked against, where fhirpath.js answers as the validator
+does, or where the validator reaches a published constraint's verdict through
+its answer: an element written `{}`, through which pat-1 and bdl-4 fail there,
+where fhirpath.js answers `exists()` true as the text does.
+
+Each answer was measured with `validator_cli.jar -fhirpath "<expression>"
+<file> -version 4.0.1`.
+
+### An element that holds no value
+
+Measured in the HL7 validator 6.10.2.
+
+Text departed from: FHIRPath 2.0.0 and 3.0.0 alike, `exists()` and `empty()`.
+
+An element written as `{}`, or as an object under which nothing holds a
+value — `{"given": []}`, `{"extension": [{}]}` — has neither a value nor
+children, which ele-1, inherited by every element, forbids: "All FHIR elements
+must have a @value or children". The validator reads it as an item of its
+collection, located where the JSON writes it, for every function but two:
+`exists()` and `empty()` answer as though it were not there.
+
+| On | Expression | Validator and this engine |
+|---|---|---|
+| `"entry": [{}, {"response": {"status": "200"}}]` | `Bundle.entry.count()` | 2 |
+| | `Bundle.entry.all(response.exists())` (bdl-4) | false |
+| | `Bundle.entry[0].count()` | 1 |
+| | `Bundle.entry[0].exists()` | false |
+| | `Bundle.entry[0].empty()` | true |
+| | `Bundle.entry.first().exists()` | false |
+| `"contact": [{"name": {}}]` | `Patient.contact.name.exists()` (pat-1) | false |
+| | `Patient.contact.name.exists(true)` | true |
+| | `Patient.contact.name.where(true).exists()` | false |
+| | `Patient.contact.exists()`, `Patient.exists()` | false |
+| `{"resourceType": "Patient"}` | `Patient.exists()`, `%resource.exists()` | false |
+| `"_active": {}` | `Patient.active.count()` / `.exists()` | 1 / false |
+| `{"family": ""}`, `{"id": "x"}` as `name` | `name.exists()` | true: a string, even empty, is a value |
+
+FHIRPath defines both functions on the collection alone. 2.0.0: `empty()`
+"Returns `true` if the input collection is empty (`{ }`) and `false`
+otherwise", and `exists()` "is the opposite of `empty()`, and as such is a
+shorthand for `empty().not()`", and with criteria "shorthand for
+`where(criteria).exists()`"; `count()` "Returns 0 when the input collection is
+empty". By that text a collection that counts 1 is not empty, `exists(true)` and
+`where(true).exists()` agree, and a resource that holds only its
+`resourceType`, which ele-1 does not reach, exists. FHIR says such an element is
+invalid, not that it is absent.
+
+A root with no type written `{}`, which the validator does not read, holds no
+value either, as a resource with only its `resourceType` does: `exists()` on
+it is false and `empty()` true. Nothing else about it changes: it is still
+the input, and an expression that does not ask whether it exists reads it as
+before.
+
+`iif()`, `coalesce()` and the boolean reading of a collection see such an
+element as an item, as the validator does: on a contact whose `name` is `{}`,
+`iif(Patient.contact.name, 'a', 'b')` is `a`, and
+`coalesce(Patient.contact.name, 'x').exists()` false.
+
+A primitive written with no value, only the element beside it, is the
+exception: its value is null, and where a value is wanted it is empty, as in
+the validator.
+
+It is still of the primitive's type, as in the validator: `"_active"` holding
+only a data-absent-reason is a `boolean`, so `Patient.active is boolean` is true
+and `ofType(boolean)` keeps it, and a `_given` entry beside a `null` is a
+`string`. The type is the one the model declares for the field, or, read as a
+choice element, `Observation.value` over `_valueString`, the one its name
+tells, with or without a model. Without either there is none to give, and it is
+an `Object`: `_active` with no model, and `_valueString` read by its own name,
+`Observation.valueString`, with no model to say it is a choice.
+Up to 1.13.3 it was an `Object` everywhere, and filters by FHIR type left it
+out. Its namespace is FHIR's, as for a primitive with a value, where the
+validator answers `System.Boolean` from `type()` and false to `is
+FHIR.boolean`: see [Measured, and not followed](#measured-and-not-followed).
+Having no value, it is no System value: `ofType(Boolean)` leaves it out, where
+it keeps a `boolean` with one, and the validator raises an exception on both.
+
+`Resource.id`, `Element.id` and `Extension.url` have `System.String` as their
+type code, and name their FHIR type in `structuredefinition-fhir-type`, which
+"specifies the applicable FHIR type": `Extension.url` a uri in every version,
+`Resource.id` and a datatype's id a string in R4 and an id from R4B, a
+primitive's id and a backbone element's a string, and `Element.id` a string
+but in R4B, which makes it an id. Each path is its own: R5 makes
+`BackboneElement.id` an id and `Patient.contact.id` a string. The validator
+types each field by what its version's definitions name, measured with
+`-version 4.0.1`, `4.3.0` and `5.0.0` (6.10.2), and so does this engine with a
+model that implements `FHIRTypes`, as gofhir/models' generated ones do:
+
+| Expression | Validator | fhirpath.js | This engine |
+|---|---|---|---|
+| R5 `Patient.id.is(id)`, `.as(id)`, `.ofType(id)` | true, the id | false, empty | as the validator |
+| R5 `Patient.id.is(System.String)` | false | true | as the validator |
+| `Extension.url.is(uri)` | true | false | as the validator |
+| R4 `Patient.id.is(System.String)`, `type()` | true, `System.String` | true, `System.String` | as both |
+| R4 `Patient.id.is(id)`, `is(uri)`; `Extension.url.is(string)` | false | false | as both |
+| R4 `Patient.id.is(string)` | true | false | as the validator |
+
+So a field its definitions name a uri or an id is that FHIR type, and one they
+name a string stays a System.String, as both engines read it. A System.String
+is none of the FHIR types that convert to it, and with a model a FHIR type is
+none of the others that share its System type: a uri is no string. Over 76
+expressions on R4 and R5, this engine differs from both engines at once in one:
+the `type().namespace` of R5's `Patient.id`, `System` in the validator, which
+names it `Id`, and in fhirpath.js, which names it `String`; see the `type()`
+row of [Measured, and not followed](#measured-and-not-followed).
+
+Up to 1.14.0 no model named those types, and a System.String from the model
+was taken for every FHIR type that converts to it: `Patient.id.is(id)`,
+`is(uri)` and `is(code)` true in every version. That reading hid a walk that
+lost its types beneath a path defined elsewhere: `descendants()` beneath R4's
+`PlanDefinition.action.action` read `definitionCanonical` as a System.String,
+which dom-3's `descendants().as(canonical)` found only by that reading. The
+walk now types it a canonical, and dom-3 answers as it did over the R4, R4B
+and R5 examples. A model that does not implement `FHIRTypes` has such a field
+read as a System.String.
+
+Written with no value, such a field is still a FHIR primitive, of the type its
+definitions name: `Patient.id is string` true, `is id` false in R4 and true
+from R4B, `is String` false, and `Extension.url is uri` true, as the validator
+answers with a value and without one.
+
+| On | Expression | Validator and this engine |
+|---|---|---|
+| `"_active": {}` | `Patient.active or false`, `Patient.active.not()` | empty |
+| | `iif(Patient.active, 'a', 'b')` | `b` |
+| `"_active": {"extension": [...]}` | `Patient.active or false`, `Patient.active.not()` | empty |
+| `"_active": {}` | `Patient.active = true`, `Patient.active = false` / `!= true` | false / true |
+| | `allTrue()`, `anyTrue()`, `allFalse()`, `anyFalse()` | false |
+| `"given": [null, "a"], "_given": [{}, null]` | `Patient.name.given.join(',')` | `a` |
+
+`=` compares the null, which equals no value. Where the validator raises a
+NullPointerException, `<`, the arithmetic operators, unary `-`, the String
+functions, `duration()` and `difference()`, this engine reads the value as
+empty: `"_birthDate": {}` makes `birthDate < @2020` empty. `given + 'x'` is
+empty too, where the validator answers `nullx`, Java's concatenation of a
+null; `&` reads it as the empty string, as it does an empty operand, so
+`gender & 'x'` is `x`. Up to 1.13.2 a primitive with
+only an extension was read as an object: a boolean reading took it for true,
+`join()` wrote it as `{}`, and `allTrue()` raised a type error.
+
+`~` compares children as navigation reads them, so a member written `{}` is a
+child: `contact[0] ~ contact[1]` is false between a contact whose `name` is `{}`
+and one with no `name`, as in the validator. An element beside a primitive
+that holds no value adds nothing to a value beside it: `"given": ["J"],
+"_given": [{}]` is equivalent to `"given": ["J"]`. Beside a `null` it is the
+item, and is not. A value and the element beside it are one item, which pairs
+with an item of the other side in any order: `"given": ["x", "y"], "_given":
+[null, {"id": "e"}]` is equivalent to `"given": ["y", "x"], "_given": [{"id":
+"e"}, null]`, and not to `"given": ["x", "y"], "_given": [{"id": "e"}, null]`.
+Up to 1.16.2 the values and the elements were paired apart, each in any order,
+so both were equivalent, as was a position holding only an element against a
+value with that element (#175).
+
+### `~` types a complex value's children as navigation does
+
+With a model, `~` between two complex values reads every child as navigation
+types it, recursively, each side under its own type and the path it was
+reached by (#263, plan 025). A FHIR `string` child written like a date is a
+string, so two Identifiers whose `value` is `"2020-01-01T12:00:00+02:00"` and
+`"2020-01-01T10:00:00Z"` are not equivalent, though the two instants are the
+same, as fhirpath.js and the validator answer.
+Up to 1.16.8 every child was read by its shape, and a date-like string
+compared as a date.
+
+The same text under two types can be not equivalent: a backbone whose
+`value` is a `dateTime` against one whose `value` is a `string`, both
+`"2020"`, is false, as `'2020' ~ @2020` is. A child whose path the model does
+not know is read by its shape, as navigation reads it, and an `extension`
+inside it is still typed as an `Extension`, as navigation types it. A child
+whose value does not read under its type is absent, as navigation omits it. A
+Quantity nested in a complex value is still told by its shape (see [Two FHIR
+Quantities are equivalent as quantities](#two-fhir-quantities-are-equivalent-as-quantities)).
+Without a model nothing changes. Measured in
+`difftest/batteries/typed-complex-equivalence` (fhirpath.js 5.2.0, the HL7
+validator 6.10.2); where the three differ, the rows of [Measured, and not
+followed](#measured-and-not-followed) say why.
+
+### A primitive's value is not a child
+
+Measured in the HL7 validator 6.10.2.
+
+Text departed from: FHIR's FHIRPath page, R4 and R5 alike.
+
+A FHIR primitive's children are its `id` and its extensions, and `descendants()`
+reaches each primitive once. Its value is not a child; it is still read by
+name, `birthDate.value`, and by `hasValue()` and `getValue()`.
+
+| On | Expression | Validator and this engine | 1.10.5 to 1.13.x |
+|---|---|---|---|
+| `"birthDate": "2020"` | `Patient.birthDate.children().count()` | 0 | 1 |
+| `"birthDate": "2020", "_birthDate": {"id": "x", "extension": [{"url": "u", "valueString": "v"}]}` | `Patient.birthDate.children().count()` | 2 | 3 |
+| | `Patient.birthDate.descendants().count()` | 4 | 8 |
+| `"name": [{"family": "F", "given": ["A", "B"]}]` | `Patient.name.descendants().count()` | 3 | 6 |
+| | `Patient.descendants().where($this = 'A').count()` | 1 | 2 |
+| `"_active": {"extension": [{"url": "u", "valueBoolean": false}]}` | `Patient.active.descendants().count()` | 3 | 5 |
+
+FHIR's FHIRPath page says the opposite: "FHIR primitives have a value child,
+but, as described above, they are automatically cast to FHIRPath primitives
+when comparisons are made, and that the primitive value will be included in
+the set returned by children() or descendants()." The validator's `children()`
+lists the element's child nodes, and the value is not one. Read as a child, a
+filter by value over `descendants()` found a primitive and its value both, and
+any count of `children()` or `descendants()` differed from the validator's.
+
+### A quantity's comparator is not read
+
+Measured in the HL7 validator 6.10.2.
+
+Text departed from: none states a rule. FHIR marks `comparator` a modifier;
+neither FHIRPath version nor FHIR's FHIRPath page says how a bound maps.
+
+A FHIR Quantity with a `comparator` is read as its value: `< 5 'mg'` compares,
+is equivalent and is bounded as `5 'mg'`, and converts with `toQuantity()`.
+It ended the evaluation with an error, so a constraint over such a quantity
+failed where the validator answers. The comparator is still read by name.
+
+| `"valueQuantity": {"value": 5, "comparator": "<", ...UCUM mg}` | Validator and this engine | Before |
+|---|---|---|
+| `Observation.value = 5 'mg'` | true | error |
+| `Observation.value < 6 'mg'` | true | error |
+| `Observation.value.lowBoundary()` | `4.50000000 'mg'` | error |
+| `Observation.value.toQuantity()` | `5 'mg'` | empty |
+| `Observation.value.convertsToQuantity()` | true | false |
+
+FHIR marks `comparator` a modifier, "How the value should be understood and
+represented", and states no FHIRPath rule for it; read as its value, a bound
+answers for a measurement nobody made: `< 3 'mg' > 1 'mg'` is true. fhirpath.js
+refuses it with the error this engine raised.
+
+Arithmetic reads the value as well: `< 5 'mg'` `+ 1 'mg'` is `6 'mg'`. The
+validator raises an exception on arithmetic with any FHIR Quantity, comparator
+or none, so there is no answer of its to follow there; see
+[Measured, and not followed](#measured-and-not-followed).
+
+### Two FHIR Quantities are equivalent as quantities
+
+Measured in the HL7 validator 6.10.2.
+
+Text departed from: none in comparing two FHIR Quantities as quantities, which
+FHIRPath 2.0.0 and 3.0.0 alike, FHIR's FHIRPath page and the validator all do;
+the engine departed from them before. Across units the four part ways on the
+precision compared at: 2.0.0 in the most granular unit, 3.0.0 in the least,
+which this engine follows, the validator in UCUM's base unit; see
+[When 2.0.0 and 3.0.0 disagree](#when-200-and-300-disagree) and
+[Measured, and not followed](#measured-and-not-followed). A quantity in a local
+unit, which the page does not map, compares here by its unit: see
+[a FHIR Quantity maps by its code or unit](#a-divergence-taken-on-purpose-a-fhir-quantity-maps-by-its-code-or-unit).
+
+`~` between two FHIR Quantities compares them as quantities, as `=` does and as
+it did against a literal: `1 'g'` written in one is equivalent to `1000 'mg'`
+written in the other, and `ms` (millisecond) is not `mS` (millisiemens). Both
+read as quantities only objects whose type is Quantity or one of its profiles
+(SimpleQuantity, MoneyQuantity, Age, Distance, Duration, Count), as the
+validator maps only those: with a model, two adjudications with the same
+`value` and another category are neither equal nor equivalent, where `=` had
+read them as equal quantities. Without a model an object is a Quantity when it
+has a numeric value beside a unit, a code or a system, or is read from a field
+that names it, `valueQuantity`; one with a numeric value alone is of no known
+type and still converts, in the unit `'1'`, so a Range written without units orders, and two such
+adjudications compare as quantities, as before.
+
+A Quantity inside a complex value is equivalent as a quantity too, so the
+answer does not depend on how deep it sits: a reference range whose `low` is
+`1 'g'` is equivalent to one whose `low` is `1000 'mg'`, as in the validator.
+There it has to be a Quantity by its type, model or unit: an adjudication
+nested in a complex value compares as the object it is.
+
+Without a model the answer is the same wherever the Quantity sits, as a single
+child or as an item of an array, and in either order of the operands, apart from
+the tie the text mandates for a pair with no conversion factor, "choose the unit
+of the operator's left argument": `[1.5 'Cel'] ~ [274.6 'K']` is true and the
+reverse false, as at the top level. A key written with an escape, `"\u0076alue"`,
+is the key `"value"` and is read the same. A number
+beside a nested Quantity is read as a Quantity of unit `'1'`, so `{"q":1}` is
+equivalent to `{"q":{"value":1,"code":"1"}}` in both directions. An adjudication
+(an object with a `value` alone) is no Quantity: against a number it is not
+equivalent, in either order (plan 034, FP-24, FP-25).
+
+FHIRPath's text agrees: a FHIR Quantity maps to a System.Quantity, and "the
+dimensions of each quantity must be the same, but not necessarily the unit".
+
+### Set operations decide as `=` does
+
+Measured in the HL7 validator 6.10.2; battery
+`difftest/batteries/quantity-membership`.
+
+`in`, `contains`, `|`, `union()`, `distinct()`, `isDistinct()`,
+`intersect()`, `exclude()`, `subsetOf()`, `supersetOf()` and `repeat()` take
+two items as the same exactly where `=` is true, as FHIRPath 3.0.0 defines
+them: "items are considered duplicates if and only if the equals (`=`)
+operator returns `true`". Two FHIR Quantities read from a resource are one item
+when `=` reads them as equal quantities: `1 'mg'` with ids `a` and `b`,
+`1 'mg'` and `1000 'ug'`, `1 'mg'` displayed `milligram`, UCUM `1 'a'` and
+`12 'mo'`. Up to 1.16.8 `=` read them so and every other operation compared the
+objects, `id` included (FP-28): `low = low'` was true and `low in low'` false.
+The validator answers as this engine now does, except `subsetOf()` and
+`supersetOf()` (below); fhirpath.js compares the objects under `=` too.
+
+Since plan 028 `=` is symmetric between a number and a quantity, whatever the
+scale of the unit (FP-30): both orders decide on exact values, so
+`(0 '10*35') = 1` and `1 = (0 '10*35')` are both false, and the operations
+agree with it in both orders.
+
+### Quantities compare on exact values
+
+Measured in fhirpath.js 5.2.0 and the HL7 validator 6.10.2; battery
+`difftest/batteries/quantity-exact-equality` (plan 028).
+
+`=` and the order between quantities in different units decide on the exact
+values, with no rounding of the conversion. This follows Quantity Equality:
+FHIRPath 2.0.0 compares "using the most granular unit of either input", and
+3.0.0 lets "Any commensurable target unit" be chosen, since the answer must
+not depend on it. Up to 1.16.8 the right operand was converted into the left one's unit
+and rounded to 34 places, so the answer could depend on the direction:
+`0.0416666666666666666666666666666667 'd' = 1 'h'` was true and the reverse
+false (FP-32), and so for years against months (FP-21). Both directions are
+now false.
+
+- **Linear units** compare through the library's exact factor.
+- **Units with an offset**, such as `Cel`, convert as rationals.
+- **Calendar durations** compare by their calendar lengths.
+- **Logarithmic, `tan` and square-root units** (`[pH]`, `B`, `dB`, `Np`,
+  `B[W]`, `[p'diop]`, `%[slope]`, `[hp'_X]` and the like) have no rational
+  conversion, and the text leaves the order through a decreasing one
+  undefined. A pair of different units where the library reports no rational
+  form for the conversion (`ucum.NotRational`) is **undecided**, as two
+  incommensurable units are: `=`, `!=` and the order are empty, `~` is false
+  and `!~` true, `|`, `union()` and `distinct()` keep both items, `in` and
+  `contains` are false, `intersect()`, `exclude()`, `subsetOf()` and
+  `supersetOf()` take them as unequal, `sort()` errors, `min()` and `max()` are
+  empty, and `comparable()` is false (plan 031, FP-33). FHIRPath 3.0.0
+  allows it: "Implementations that do NOT support UCUM unit conversion may
+  return empty ({ }) for calculations involving quantities with different
+  units". **A known limitation:** `1 '[pH]' = 0.1 'mol/L'` is true in
+  fhirpath.js and Java (JS-13, JAVA-21 in `docs/upstream-findings.md`) and is
+  empty here, and `1 'B' = 10 'dB'` likewise. The same unit compares by value,
+  also when one side carries one trailing annotation (`[pH]` and `[pH]{x}`,
+  `B` and `B{y}`); any other annotated form, and redundant parentheses, stay a
+  pair of different units. `toQuantity()`, arithmetic in the same unit and
+  boundaries are unchanged. Battery: `difftest/batteries/log-unit-comparison`.
+- **A UCUM year or month (`a`, `mo`) against a calendar duration** is neither
+  equal nor ordered. `1 'a' = 365.25 days` is empty, and `|` keeps both items,
+  as in fhirpath.js. Java answers true and keeps one.
+- **The other UCUM years and months** (`a_j`, `a_g`, `a_t`, `mo_j`, `mo_g`,
+  `mo_s`) convert against calendar days and hours: `1 'a_j' = 365.25 days` is
+  true and `|` keeps one item. fhirpath.js and Java answer the same. The text's
+  calendar table names only `'a'` and `'mo'` as the UCUM year and month, so
+  the agreement of both references decides (plan 029, FP-34). Against the
+  keywords `year` and `month` they stay apart, as `a` and `mo` do. So `=`
+  is not transitive here, as in fhirpath.js: `1 'a' = 1 'a_j'` and
+  `1 'a_j' = 365.25 days` are true while `1 'a' = 365.25 days` is empty. The
+  equality key gives all three the same key, which `=` then decides.
+
+The operations FHIRPath defines by `=` find a Quantity through a key: its unit
+and value in the UCUM canonical form, exactly, so they no longer compare every
+pair. `distinct()` over 1,000 distinct quantities takes 1.3–1.6 ms, against 155 ms before, about 100 times faster (`BenchmarkDistinctQuantities1K`, FP-31).
+The following compare with every item, as before:
+
+- quantities with no unit;
+- calendar years and months;
+- a value beyond the decimal bound;
+- a unit the library does not read, one with no rational form, one longer than
+  64 bytes or with a number of three digits or more, and one whose exact scale
+  is over 4096 bits.
+
+A unit within those bounds can still cost the UCUM library about half a
+second to read, once per distinct unit (`'99.` sixteen times). It is a known
+loss, reported as gofhir/ucum#120 (UC-1).
+
+Two exceptions follow from choices recorded elsewhere. Two FHIR Quantities
+beyond the decimal bound with the same value and unit are one item, though
+`=` between them is empty (see [The range of a Decimal](#decisions-taken-where-the-specification-is-silent)):
+both references take them as one, and `repeat()` over data that yields such a
+quantity again still stops (plan 027, D1). Two Money compare by amount and
+currency, as under `=` (plan 027, D2).
+
+`repeat()` keeps the first of two equal Quantities, so what only the second
+holds, an extension say, is not reached through it: the text's "new items (as
+determined by the equals (`=`) operator)".
+
+### A conversion is exact where it ends
+
+Measured in fhirpath.js 5.2.0 and the HL7 validator 6.10.2; battery
+`difftest/batteries/calendar-conversion` (plan 042, FP-42, FP-43, FP-44).
+
+A unit conversion, between calendar durations and through UCUM alike, gives the
+exact value, the same one by either system. FHIRPath 3.0.0 (Conversion,
+`toQuantity()`): "There is no expectation to perform rounding on the result of
+applying the UCUM conversion factor ... Applying rounding too early can result
+in un-intended inaccuracies". The text is silent on the places of a converted
+value; the rules are the engine's:
+
+- **D1: a value that ends is exact**, within 1000 places (`DecimalDigits`), at
+  its natural scale, trailing zeros dropped: `(0.000000000000000001 minute)` is
+  `0.00000000000000006 second` and `1e-36 'min'` is `6e-35 's'` (they were
+  `0.0000000000000001` and `1e-34`, which a quotient at 16 or 34 places made of
+  them). `180 'deg'` in `'rad'` has the library's 64 places.
+- **D2: a value that repeats has 34 places**, ties away from zero, the places
+  the UCUM path always kept, which the calendar path now takes (it had 16):
+  `(1 second).toQuantity('minute')` is `0.0166666666666666666666666666666667
+  minute`, the text `(1 's').toQuantity('min')` gives. A conversion that
+  ends beyond 1000 places is written as one that repeats.
+- **D3: `~` rounds once.** The precision `~` rounds to is the one recorded in
+  the table below ("`~` between two quantities": a converted value keeps the
+  precision it was written with in its own unit); the exact converted value is
+  rounded to it, never a value the conversion had rounded already:
+  `29.999999999999999999999999999999999999 seconds ~ 1 minute` is false in both
+  orders (0.49999999999999999999999999999999999833… minute is `0` at whole
+  minutes; written at 34 places it is `0.5`, which rounds to `1`), as are its
+  `'s'` and `'min'` and 18-nines forms. Ties go away from zero: `30 seconds ~
+  1 minute` and `-30 seconds ~ -1 minute` are true, `150 seconds ~ 2 minutes`
+  false. `=` and the order already compared the exact values.
+- **A3: an underflow is empty**, on both paths: a conversion whose exact value is
+  not zero and lies below 10^-1000 (`1e-1000 millisecond` in seconds) is empty,
+  as an overflow is ("Operations that cause arithmetic overflow or underflow
+  will result in empty"). One that does not end and lands between that bound
+  and what 34 places write is `0`, as it always was.
+- **A2: the operand's range is checked before the conversion**, in the
+  expression and through the API (`Quantity.ConvertTo`, `+`, `-`, `sum()`): an
+  exponent beyond `DecimalDigits` converts to nothing on either path, and is
+  never expanded.
+
+Unchanged: the chains (12 months a year, a year 365 days, a month 30 days,
+the year and month pair by `× 12`), the crossing to UCUM through
+`toQuantity()`, the granularity step (its order of magnitude, read from the rational where the decimal cannot write it), `timezoneOffsetOf()`'s
+16-place hours, log units (`1 'B' = 10 '1'` empty, `~` false) and the
+`EqualityIndex` keys, which stay on exact rationals.
+
+What it costs, `types/calendar_conversion_bench_test.go` against main (Apple M4
+Pro, `benchstat`, 8 runs, time and allocations within 1.5 times of main on
+every row): one conversion to a longer unit 148 to 89 ns, to a shorter one 206
+to 125 ns, a year against a month 135 to 138 ns (9 to 10 allocations), a UCUM
+conversion unchanged; `+` 443 to 293 ns; `~` between calendar units 448 to 401
+ns (hour and minutes), 507 to 518 ns (seconds and a minute, 28 to 32
+allocations) and 465 to 425 ns (a year and days); `sum()` and `avg()` over
+10,000 quantities 1.38 to 1.14 ms and 1.41 to 1.07 ms, with a fifth fewer
+allocations. A calendar ratio is found once per pair of units, and a value that
+is one unit of one is that ratio.
+
+Expected answers are written by hand from the texts' unit lengths and the rules
+above: `conformance/calendar_conversion_test.go` (T1) with its literals,
+`conformance/calendar_conversion_rows_test.go` (every pair of calendar units,
+singular and plural, six values), T2 in the same file (one value by either
+path), `types/calendar_conversion_test.go` (the range, the underflow, the
+calendar path against an exact rational), `internal/decimals/fromrat_test.go`
+(an independent expansion by long division, with a fuzz test),
+`internal/ucum/rat_test.go`, `difftest/calendar_conversion_test.go`.
+
 ### Measured, and not followed
 
 Where the validator answers with an error, or two of its answers cannot both
@@ -3149,7 +4270,7 @@ was reasoned or accidental.
 | Comparing a temporal that carries a timezone offset with one that does not | No answer — empty, reported as `ErrOffsetMismatch`. Under `~`, which always answers, false, as for values at different precisions, and `union()`, `distinct()` and `in` hold the two as different values. A Date compares with a DateTime at the same precision, `@2020-01-01 ~ @2020-01-01T` true, as it converts to one | The default offset is a policy the specification leaves to the caller, and FHIR requires the offset where it matters, so a bare value is a literal or invalid data. See below |
 | Temporal comparison across precisions | Component by component, stopping at the first difference; empty only when everything shared matches | Not a judgement call — the spec states it, and it is why `now() > today()` is empty while `now() > @1974-12-25` is true |
 | `ofType()` on profiled subtypes without a Model | Keep structural inference | Nothing in the JSON distinguishes an `Age` from a `Quantity`; the information is in the model, not the document |
-| `~` between two quantities | In the less granular unit, rounded to the precision of the less precise value, trailing zeroes carrying none: `4 'g' ~ 4040 'mg'` and `4040 'mg' ~ 4 'g'` are both true, `1 year ~ 11 months` true. A converted value keeps the precision it was written with in its own unit: `200 'cm'` is given to the centimeter, two places in meters, so `2.4 'm' ~ 200 'cm'` is false. Where the conversion factor is 1, the left operand's unit, so `1.5 'Cel' ~ 274.6 'K'` is true and `274.6 'K' ~ 1.5 'Cel'` false. A calendar year or month against UCUM takes `'a'` or `'mo'`, so `1 year ~ 1 'a'` is true where `=` is empty | 3.0.0: "the quantity values must be converted to the least granular unit", and "If the conversion factors are 1 (the units are equal), then choose the unit of the operator's left argument"; its worked examples all hold either way round. 2.0.0 said the most granular unit, which fhirpath.js follows, so it answers `1 year ~ 6 'mo'` differently, and three of 3.0.0's examples, `4 'g' ~ 4040 'mg'`, `21 'mm' ~ 2 'cm'` and `1 year ~ 11 months`, false. The engine converted into the left operand's unit and counted trailing zeroes, which made `4040 'mg' ~ 4 'g'` false while `4 'g' ~ 4040 'mg'` was true. A step, not a point, measures a unit on a scale with an offset: a degree Fahrenheit is 5/9 of a kelvin, though 1 '[degF]' is 255.9 'K'. What it costs: a factor, or a temperature's step, is found once per pair of units and reused. `4 'g' ~ 4040 'mg'` runs about 15% faster than before, `4040 'mg' ~ 4 'g'` about 1.45 times slower, where the old code needed no rounding there; a temperature runs about as fast as before, and two calendar units about 1.7 times slower. A scale on which a step has no constant size, a logarithm or an angle, has no unit more granular than another, and keeps the left unit, as on a tie |
+| `~` between two quantities | In the less granular unit, rounded to the precision of the less precise value, trailing zeroes carrying none: `4 'g' ~ 4040 'mg'` and `4040 'mg' ~ 4 'g'` are both true, `1 year ~ 11 months` true. A converted value keeps the precision it was written with in its own unit: `200 'cm'` is given to the centimeter, two places in meters, so `2.4 'm' ~ 200 'cm'` is false. Where the conversion factor is 1, the left operand's unit, so `1.5 'Cel' ~ 274.6 'K'` is true and `274.6 'K' ~ 1.5 'Cel'` false. A calendar year or month against UCUM takes `'a'` or `'mo'`, so `1 year ~ 1 'a'` is true where `=` is empty | 3.0.0: "the quantity values must be converted to the least granular unit", and "If the conversion factors are 1 (the units are equal), then choose the unit of the operator's left argument"; its worked examples all hold either way round. 2.0.0 said the most granular unit, which fhirpath.js follows, so it answers `1 year ~ 6 'mo'` differently, and three of 3.0.0's examples, `4 'g' ~ 4040 'mg'`, `21 'mm' ~ 2 'cm'` and `1 year ~ 11 months`, false. The engine converted into the left operand's unit and counted trailing zeroes, which made `4040 'mg' ~ 4 'g'` false while `4 'g' ~ 4040 'mg'` was true. A step, not a point, measures a unit on a scale with an offset: a degree Fahrenheit is 5/9 of a kelvin, though 1 '[degF]' is 255.9 'K'. The converted value is rounded once, from the exact conversion, never from one already written at 34 places (plan 042, [A conversion is exact where it ends](#a-conversion-is-exact-where-it-ends)); whether a converted value keeps the precision it was written with is the open question of increment 043 (`2.4 'm' ~ 200 'cm'` reads true in 3.0.0's decimal comparison and in the validator). What it costs: a factor, or a temperature's step, is found once per pair of units and reused. `4 'g' ~ 4040 'mg'` runs about 15% faster than before, `4040 'mg' ~ 4 'g'` about 1.45 times slower, where the old code needed no rounding there; a temperature runs about as fast as before, and two calendar units about 1.7 times slower. A scale on which a step has no constant size, a logarithm or an angle, has no unit more granular than another, and keeps the left unit, as on a tie |
 | `ofType(System.X)` over a FHIR primitive: `gender.ofType(System.String)`, `rank.ofType(System.Integer)`, `birthDate.ofType(System.DateTime)`, `active.ofType(System.Boolean)`, `name.given.ofType(System.String)` | Empty on every one | A FHIR primitive is no System value: `ofType(FHIR.string)` keeps the given names and `ofType(System.String)` none | The R6 build of the FHIR FHIRPath page (FHIR-53948, f9c7a1c): `Patient.name.given.ofType(System.String) // {} ; returns the empty set, as these are not System.String values`. R4, R4B and R5 are ambiguous ("both of the following are valid"), so for them it is a reading choice, not an HL7 ruling. The validator answers so and errors on unqualified `ofType(String)` (JAVA-17, open for that part only); fhirpath.js keeps them (JS-15). Plan 038, reversing 017. See [ofType() of a FHIR primitive by a System type](#oftype-of-a-fhir-primitive-by-a-system-type) |
 | `=` and `~` between two quantity objects | Both compare them as quantities, when their type is Quantity or one of its profiles | Where the HL7 validator answers over the specification text: see [Two FHIR Quantities are equivalent as quantities](#two-fhir-quantities-are-equivalent-as-quantities) |
 | `=` and `~` between two complex values | Under `=`, their children, each found by its key wherever each object writes it and compared as `=` compares its kind: a string as it reads, so an escaped character equals the character itself; a number as a decimal, so `1` equals `1.0`; a repeating child in order; a `null` or an empty array no child, as navigation reads it. Both compare the names of the two objects, each once, so that the answer is the same in either direction. A key `_x` with `x` not empty is the element of `x` and never a member `_x`; every other key, `""` and `"_"` among them, is a member of its own. A name's items are its positions, each a value with the element at the same position: a position holding a value or an element is an item, and an element that holds no value is dropped from an item that has a value and is the item when there is none, as navigation counts them (`{"_a": {}}` has one item and is neither equal nor equivalent to `{}`, `{"a": "c", "_a": {}}` is both to `{"a": "c"}`). `=` pairs the items by position. The direction a child comparison carries stays with the objects that hold it: the unit of the left quantity under `~`, calendar durations in years and months under `=`. `~` compares each child with the equivalence of its type, recursively: keys and repeats in any order, a primitive's value and the element beside it as one item, a string ignoring case, any whitespace character for another, no run collapsed (see [When 2.0.0 and 3.0.0 disagree](#when-200-and-300-disagree)), a decimal as decimals are equivalent, a date as dates are equivalent, so one at another precision or with an offset against none is not; a child on one side only is not equivalent. Before the fix for #265 `=` dropped every element that holds no value, where `~` kept it as an item, so `{"_a": {}} = {}` was true and `{} = {"_a": {}}` false, and a member `_` was read as the element of the member `""`. Two FHIR Quantities compare as quantities, as the row below says. A date/time child under `=` compares as written, not as an instant: see [A divergence taken on purpose: a complex value's date/time children compare as written](#a-divergence-taken-on-purpose-a-complex-values-datetime-children-compare-as-written) | "For complex types, equality requires all child properties to be equal, recursively": a property is found by its name, not by where a text writes it. fhirpath.js and HL7's Java engine both answer keys in another order equal, and fhirpath.js `1` and `1.0`, as "trailing zeroes after the decimal are ignored"; the Java engine answers a `null` member no child. Up to 1.13.6 this engine compared content as written, apart from layout, for speed: one serializer writes a value's keys in FHIR's order throughout a document, so only values from two serializers told the readings apart (#167). It now reads by key, through two fast paths that read no further than the first difference and build nothing: texts alike apart from layout are equal, and texts whose keys agree up to their first difference, found a word at a time, and differ there in a value are unequal. Only the rest, keys in another order among them, are read child by child. A positive answer stands on any text, since texts alike apart from layout, or equal token by token, read alike by child. A negative one stands only where the text read up to the deciding token is plain: no key that starts with `_` or holds a backslash, no key written twice in one object, and no `null`. Otherwise the pair is read by child, so every path answers as reading by child does and `=` is transitive (plan 024). What it costs: evaluating every constraint over the R4, R4B and R5 examples, about 2% more time, 0.1% more memory. Over objects alone, `=`, unions and `distinct()` run 2 to 3 times slower than comparing bytes did, large objects that share a long prefix up to 8 times, 10 KB objects that differ only at their end up to 40 times (a narrative dense with escaped quotes, 7 µs against 0.18 µs), and `intersect()` and `repeat()` over objects with keys in another order about 20 times, which is the reading that tells them equal. A test holds the fast paths to reading by child, with every shortcut off at every depth, over 70,000 generated pairs (keys written twice and escaped, nulls, nested arrays, elements with content, three levels deep), and `FuzzSameJSON` holds the comparison of layout to a reference. For `~`, "equivalence requires all child properties to be equivalent, recursively": fhirpath.js and the HL7 validator apply string equivalence to each child too, so two Codings that differ in the case of a code are equivalent. fhirpath.js compares repeats in order and trims no whitespace; here each child takes this engine's own equivalence of its type, under which collections compare in any order, as "Comparison is not order dependent". The Java engine compares a repeating child in order too, while it compares the same values as collections in any order: two names whose givens are `["a", "b"]` and `["b", "a"]` are not equivalent to it, while their givens are, and so for two CodeableConcepts with their codings reversed. That answer contradicts its own, since equivalence "requires all child properties to be equivalent, recursively", and fhirpath.js's rests on pairing in order, which it does over collections too, so rule 1 does not apply where the two agree (#207). Two limits. A child is typed as navigation without a model types it, so with a model `a ~ b` can differ from `a.x ~ b.x` where the model calls a date-like value a string. And repeats pair greedily, those written alike first, so with decimals, whose equivalence rounds and is not transitive, the answer can depend on order, and can differ from `~` between the same values as collections: `{"v":[1, 1.4]}` is equivalent to `{"v":[1.4, 0.6]}`, while `(1 | 1.4) ~ (1.4 | 0.6)` is false, as in fhirpath.js. Nested Quantities pair as quantities, so the same limit applies to them: `{"q":[1 'g', 1.1 'g']}` is equivalent to `{"q":[1.4 'g', 1100 'mg']}` and not to `{"q":[1100 'mg', 1.4 'g']}` (each written as `{"value":…,"unit":…}`), as `(1 'g' | 1.1 'g') ~ (1.4 'g' | 1100 'mg')` is true and `(1 'g' | 1.1 'g') ~ (1100 'mg' | 1.4 'g')` false at the top level. JSON no valid resource holds is compared as written rather than as navigation reads it: a `null` inside an array is a place of its own, a nested array is not flattened, its items compare in their places as `=` compares values (numbers as decimals, so `[[1]]` equals `[[1.0]]` under `=` and `~`, as fhirpath.js answers) with a `null` as written, so it is not an empty array, and of a key written twice, the first that is not `null` counts. A decimal that the decoder refuses for its exponent (`1e2147483648`, `1.0e-2147483648`) is valid FHIR that navigation reads as nothing; comparing it is left out of that claim, to be decided with FP-6 and navigation. The guarantee covers only JSON text (RFC 8259) that jsonparser reads. Outside it there is no defined reading, and the fast paths and the reader can answer differently: text that is not JSON, such as a key with an invalid escape, and JSON that jsonparser refuses, such as a key with an unpaired surrogate escape (JP-3). Comparing Quantities as quantities was first tried on any object with a numeric `value`, an adjudication among them, and dropped; it is done now for objects whose type is Quantity or one of its profiles, as the HL7 validator does. What it costs: a child written alike on both sides pairs unread, and a string that is no date compares as written, but each pair reads the keys of both objects. Each object in a repeating child is read once however many it is compared with, and found by key through an index once it has more than 16. Against comparing as `=` did, `~` between 40 names runs about 1.5 times slower, two objects of 200 keys that differ in the last about 3 times (19 µs against 53 µs), 100 Codings in reversed order about 5 times (15 µs against 75 µs), and 40 objects of 40 strings that differ in case, both levels reversed, about 5 times (128 µs against 640 µs); in the last two `=`'s reading answered false. Pairing a value with the element beside it (#175) costs 40 names with an element beside a given, in another case and reversed, about 5% more time and 8% more allocations (946 µs against 992 µs); objects without one compare as before |
