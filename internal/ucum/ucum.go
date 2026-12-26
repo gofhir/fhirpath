@@ -29,10 +29,10 @@ import (
 	"github.com/gofhir/fhirpath/internal/decimals"
 )
 
-// exactDigits bounds the decimal expansion of a conversion whose exact result is
-// a repeating fraction — 100 '[degF]' in 'Cel' is 340/9. FHIR caps decimals at
-// 18 digits, so this leaves ample headroom before any value the engine can hold.
-const exactDigits = 34
+// ErrUnderflow dice de una conversión cuyo valor exacto no es cero y queda por
+// debajo del menor decimal que guarda el motor, 10^-1000: no tiene decimal, y
+// "Operations that cause arithmetic overflow or underflow will result in empty".
+var ErrUnderflow = errors.New("ucum: the result is below the smallest decimal")
 
 var (
 	serviceOnce sync.Once
@@ -67,13 +67,22 @@ func Comparable(from, to string) bool {
 // Affine scales such as Cel and [degF] are handled: converting between them is
 // not a multiplication, and the library applies the offset.
 func Convert(value decimal.Decimal, from, to string) (decimal.Decimal, error) {
+	converted, _, err := ConvertExact(value, from, to)
+	return converted, err
+}
+
+// ConvertExact es Convert, y da también el racional exacto del que se escribió el
+// decimal: nil donde el valor pasa sin tocar o la unidad no tiene forma racional
+// y respondió el camino de float de la biblioteca. Quien redondea otra vez el
+// valor, como ~, redondea ese racional y no el decimal, que ya lo fue una vez.
+func ConvertExact(value decimal.Decimal, from, to string) (decimal.Decimal, *big.Rat, error) {
 	if from == to {
-		return value, nil
+		return value, nil, nil
 	}
 
 	svc, err := exact()
 	if err != nil {
-		return decimal.Decimal{}, err
+		return decimal.Decimal{}, nil, err
 	}
 
 	converted, err := svc.ConvertRat(toRat(value), from, to)
@@ -83,18 +92,23 @@ func Convert(value decimal.Decimal, from, to string) (decimal.Decimal, error) {
 		if errors.Is(err, ucumlib.ErrNotRational) {
 			approximate, floatErr := svc.Convert(value.InexactFloat64(), from, to)
 			if floatErr != nil {
-				return decimal.Decimal{}, floatErr
+				return decimal.Decimal{}, nil, floatErr
 			}
 			// Zero on a logarithmic scale is minus infinity, which no decimal holds
 			if math.IsInf(approximate, 0) || math.IsNaN(approximate) {
-				return decimal.Decimal{}, fmt.Errorf("%w: %s in %s", ErrNotFinite, from, to)
+				return decimal.Decimal{}, nil, fmt.Errorf("%w: %s in %s", ErrNotFinite, from, to)
 			}
-			return decimal.NewFromFloat(approximate), nil
+			// Un valor distinto de cero que da cero en float64 es cero de verdad solo en el
+			// punto de referencia de la escala, 1 en B; si no, se perdió por abajo
+			if approximate == 0 && !value.IsZero() {
+				return exponentialLoss(svc, value, from, to)
+			}
+			return decimal.NewFromFloat(approximate), nil, nil
 		}
-		return decimal.Decimal{}, err
+		return decimal.Decimal{}, nil, err
 	}
 
-	return fromRat(converted)
+	return written(converted)
 }
 
 // ConvertRat expresa un valor exacto en otra unidad, sin redondear: el racional
@@ -267,7 +281,6 @@ const (
 type foundFactor struct {
 	factor *big.Rat
 	err    error
-	step   decimal.Decimal
 }
 
 // Factor returns how much of one unit one of another is, exactly, when both
@@ -364,15 +377,15 @@ var errNotAffine = errors.New("ucum: the scale is not affine: a step has no size
 // since a point is not a step — 1 '[degF]' is 255.9 'K', a degree of it 5/9
 // of a kelvin. A scale on which steps differ, a logarithm or an angle, has no
 // step, and Step returns an error. Either answer is found once per pair.
-func Step(from, to string) (decimal.Decimal, error) {
+func Step(from, to string) (*big.Rat, error) {
 	key := pairKey{kind: stepKind, from: from, to: to}
 	if found, ok := factors.Load(key); ok {
 		f := found.(foundFactor)
-		return f.step, f.err
+		return f.factor, f.err
 	}
 	step, err := measureStep(from, to)
 	if factorCount.Add(1) <= maxFactors {
-		if _, loaded := factors.LoadOrStore(key, foundFactor{err: err, step: step}); loaded {
+		if _, loaded := factors.LoadOrStore(key, foundFactor{err: err, factor: step}); loaded {
 			factorCount.Add(-1)
 		}
 	} else {
@@ -381,24 +394,21 @@ func Step(from, to string) (decimal.Decimal, error) {
 	return step, err
 }
 
-// measureStep converts three points and returns the step between them where
-// the two steps agree.
-func measureStep(from, to string) (decimal.Decimal, error) {
-	var points [3]decimal.Decimal
+// measureStep converts three points exactly and returns the step between them
+// where the two steps agree: exactly, as the points are rationals, so a step too
+// small for a decimal is still a step (revisión de código 3, R4b).
+func measureStep(from, to string) (*big.Rat, error) {
+	var points [3]*big.Rat
 	for i := range points {
-		point, err := Convert(decimal.NewFromInt(int64(i)), from, to)
+		point, err := ConvertRat(big.NewRat(int64(i), 1), from, to)
 		if err != nil {
-			return decimal.Decimal{}, err
+			return nil, err
 		}
 		points[i] = point
 	}
-	// Conversions to a repeating fraction stop at exactDigits, so two steps of
-	// an affine scale agree to well within that, and those of a logarithm
-	// differ in their first digits
-	step := points[1].Sub(points[0])
-	tolerance := decimal.New(1, -(exactDigits - 6)).Mul(decimal.Max(decimal.NewFromInt(1), step.Abs()))
-	if points[2].Sub(points[1]).Sub(step).Abs().GreaterThan(tolerance) {
-		return decimal.Decimal{}, errNotAffine
+	step := new(big.Rat).Sub(points[1], points[0])
+	if new(big.Rat).Sub(points[2], points[1]).Cmp(step) != 0 {
+		return nil, errNotAffine
 	}
 	return step, nil
 }
@@ -417,17 +427,18 @@ func NotLinear(err error) bool {
 	return errors.Is(err, ucumlib.ErrNotLinear)
 }
 
-// Scale multiplies a value by a factor, exactly.
-func Scale(value decimal.Decimal, factor *big.Rat) (decimal.Decimal, error) {
-	return fromRat(new(big.Rat).Mul(toRat(value), factor))
+// Scale multiplica un valor por un factor, exacto: el decimal (decimals.FromRat) y
+// el racional exacto del que se escribió.
+func Scale(value decimal.Decimal, factor *big.Rat) (decimal.Decimal, *big.Rat, error) {
+	return written(new(big.Rat).Mul(toRat(value), factor))
 }
 
-// Unscale divides a value by a factor, exactly.
-func Unscale(value decimal.Decimal, factor *big.Rat) (decimal.Decimal, error) {
+// Unscale divide un valor por un factor, exacto, como Scale.
+func Unscale(value decimal.Decimal, factor *big.Rat) (decimal.Decimal, *big.Rat, error) {
 	if factor.Sign() == 0 {
-		return decimal.Decimal{}, fmt.Errorf("division by a zero factor")
+		return decimal.Decimal{}, nil, fmt.Errorf("division by a zero factor")
 	}
-	return fromRat(new(big.Rat).Quo(toRat(value), factor))
+	return written(new(big.Rat).Quo(toRat(value), factor))
 }
 
 // Multiply combines two quantities, returning the value and the unit of the
@@ -502,21 +513,19 @@ func toRat(d decimal.Decimal) *big.Rat {
 	return d.Rat()
 }
 
-// fromRat converts an exact rational back to a decimal, expanding a repeating
-// fraction to exactDigits places.
-func fromRat(r *big.Rat) (decimal.Decimal, error) {
+// written lee un racional exacto como decimal: exacto si termina, a 34 lugares
+// si se repite (decimals.FromRat), y ErrUnderflow por debajo del menor decimal.
+// Devuelve con él el racional.
+func written(r *big.Rat) (decimal.Decimal, *big.Rat, error) {
 	if r == nil {
-		return decimal.Decimal{}, fmt.Errorf("nil conversion result")
+		return decimal.Decimal{}, nil, fmt.Errorf("nil conversion result")
 	}
-
-	if r.IsInt() {
-		return decimal.NewFromBigInt(r.Num(), 0), nil
+	d, ok := decimals.FromRat(r)
+	if !ok {
+		// Con el racional: quien redondea el valor exacto, como ~, no necesita el decimal
+		return decimal.Decimal{}, r, ErrUnderflow
 	}
-
-	// Rounded half away from zero at exactDigits places, as big.Rat writes
-	// it, and without the padding, so the value presents the precision it
-	// actually carries
-	return decimals.Natural(decimal.NewFromBigRat(r, exactDigits)), nil
+	return d, r, nil
 }
 
 // bracesClosed dice si cada llave de una unidad cierra una abierta antes y
@@ -535,4 +544,47 @@ func bracesClosed(unit string) bool {
 		}
 	}
 	return depth == 0
+}
+
+// exponentialLoss resuelve un cero de float64 de una escala logarítmica con un
+// valor distinto de cero. Una escala de base 10 en esa dirección, 10^v, escala
+// con el desplazamiento del valor: f(v+k) = f(v)·10^k, o 10^-k en sentido
+// contrario. Se evalúa pues cerca de cero, donde float64 es exacto, y se corre
+// la coma, exacta, por k: -1000 B es 1e-1000, que cabe, y -1001 B no (A3). Si el
+// valor no escala así, el cero es el valor: 1 en B es 0 B (revisión de código 2,
+// hallazgo 1).
+func exponentialLoss(svc ucumlib.ExactService, value decimal.Decimal, from, to string) (decimal.Decimal, *big.Rat, error) {
+	// Hacia una escala logarítmica, el cero es el punto de referencia, y el doble de
+	// él ya no lo es: 1 en B, 1e12 pV en B[V]. En el sentido inverso, el doble de un
+	// valor que se perdió por abajo también se pierde (revisión de código 3, R2)
+	if twice, err := svc.Convert(value.Mul(decimal.NewFromInt(2)).InexactFloat64(), from, to); err == nil && twice != 0 && !math.IsInf(twice, 0) && !math.IsNaN(twice) {
+		return decimal.NewFromFloat(0), nil, nil
+	}
+	shift := value.Truncate(0).Neg()
+	if !shift.IsInteger() || !shift.Abs().LessThan(decimal.NewFromInt(1<<30)) {
+		return decimal.Decimal{}, nil, ErrUnderflow
+	}
+	k := int32(shift.IntPart()) //nolint:gosec // acotado arriba
+	base, err := svc.Convert(value.Add(shift).InexactFloat64(), from, to)
+	next, nextErr := svc.Convert(value.Add(shift).Add(decimal.NewFromInt(1)).InexactFloat64(), from, to)
+	if err != nil || nextErr != nil || base <= 0 || next <= 0 {
+		return decimal.NewFromFloat(0), nil, nil
+	}
+	var sign int32
+	switch ratio := next / base; {
+	case math.Abs(ratio-10) < 1e-9:
+		sign = -1
+	case math.Abs(ratio-0.1) < 1e-9:
+		sign = 1
+	default:
+		return decimal.NewFromFloat(0), nil, nil
+	}
+	moved := decimal.NewFromFloat(base).Shift(sign * k)
+	// La magnitud decide antes de redondear a la escala: menos de 10^-1000 no cabe
+	// (A3); lo demás se escribe a los 1000 lugares que el motor guarda, y los
+	// dígitos que esos lugares dejan son los que hay
+	if moved.Cmp(decimal.New(1, -decimals.ExactPlaces)) < 0 || int64(moved.Exponent())+int64(moved.NumDigits()) > decimals.ExactPlaces {
+		return decimal.Decimal{}, nil, ErrUnderflow
+	}
+	return decimals.Natural(moved.Round(decimals.ExactPlaces)), nil, nil
 }

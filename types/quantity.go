@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"math/bits"
 	"regexp"
 	"slices"
 	"strings"
@@ -91,13 +92,29 @@ func ParseQuantityString(s string) (Quantity, bool) {
 // are not commensurable — which the specification treats as an empty result
 // rather than an error: "24 'm'.toQuantity('kg') // empty".
 func (q Quantity) ConvertTo(unit string) (Quantity, bool) {
+	// Un operando fuera de lo que el motor guarda no se convierte, ni a su misma
+	// unidad: hacerlo racional cuesta sus dígitos, y por ninguno de los dos
+	// caminos (plan 042, A2), como la ruta de la expresión. Tampoco se devuelve
+	// un resultado fuera de la cota: desborda (revisión de código 1, hallazgo 3)
+	if !InDecimalRange(q.value) {
+		return Quantity{}, false
+	}
+	return q.convertTo(unit)
+}
+
+// convertTo es ConvertTo con el operando ya dentro de la cota.
+func (q Quantity) convertTo(unit string) (Quantity, bool) {
 	if q.unit == unit {
 		return q, true
 	}
 
 	// Both sides on the calendar
-	if converted, ok := convertCalendar(q.value, q.unit, unit); ok {
-		return Quantity{value: dropTrailingZeros(converted), unit: unit}, true
+	if converted, handled, err := convertCalendar(q.value, q.unit, unit); handled {
+		if err != nil {
+			return Quantity{}, false
+		}
+		// apply ya lo escribe a su escala natural
+		return Quantity{value: converted, unit: unit}, true
 	}
 
 	// "When explicitly converting between UCUM definite durations and calendar
@@ -106,7 +123,10 @@ func (q Quantity) ConvertTo(unit string) (Quantity, bool) {
 	// unit." So 182.5 days is half a calendar year before it becomes 0.5 'a'.
 	if isCalendarUnit(q.unit) && !isCalendarUnit(unit) {
 		if keyword, ok := ucumCodeToCalendar[unit]; ok {
-			if converted, ok := convertCalendar(q.value, q.unit, keyword); ok {
+			if converted, handled, err := convertCalendar(q.value, q.unit, keyword); handled {
+				if err != nil {
+					return Quantity{}, false
+				}
 				return Quantity{value: dropTrailingZeros(converted), unit: unit}, true
 			}
 		}
@@ -127,7 +147,11 @@ func (q Quantity) ConvertTo(unit string) (Quantity, bool) {
 	if err != nil {
 		return Quantity{}, false
 	}
-	return Quantity{value: dropTrailingZeros(converted), unit: unit}, true
+	// El resultado de la ruta de calendario lo guarda apply, donde la razón crece
+	if converted = dropTrailingZeros(converted); !InDecimalRange(converted) {
+		return Quantity{}, false
+	}
+	return Quantity{value: converted, unit: unit}, true
 }
 
 // NewQuantity creates a Quantity from a string.
@@ -284,7 +308,7 @@ func (q Quantity) Equivalent(other Value) bool {
 	if theirs := g.finePlaces(); theirs < places {
 		places = theirs
 	}
-	return g.coarse.value.Round(places).Equal(g.converted.Round(places))
+	return g.coarse.value.Round(places).Equal(g.convertedAt(places))
 }
 
 // granularity is two quantities expressed in the less granular unit: the
@@ -293,9 +317,25 @@ func (q Quantity) Equivalent(other Value) bool {
 type granularity struct {
 	coarse, fine Quantity
 	converted    decimal.Decimal
+	// exact es el cociente del que se escribió converted, ninguno donde converted
+	// es el valor mismo: ~ lo redondea una vez, y nunca un valor que la conversión
+	// ya redondeó (plan 042, D3)
+	exact exactQuotient
 	// fineStep is how much of the coarse unit one of the fine unit is, or zero
 	// on a scale with no step
 	fineStep decimal.Decimal
+}
+
+// convertedAt es el valor convertido redondeado a los lugares, una sola vez: la
+// conversión exacta, con empates lejos del cero, donde se conoce, y no el
+// decimal que ya la redondeó a 34 lugares, que puede empatar donde el exacto no
+// (29.999999999999999999999999999999999999 seconds son
+// 0.49999999999999999999999999999999999833… minute, no 0.5).
+func (g granularity) convertedAt(places int32) decimal.Decimal {
+	if g.exact.denominator.IsZero() {
+		return g.converted.Round(places)
+	}
+	return g.exact.numerator.DivRound(g.exact.denominator, places)
 }
 
 // finePlaces returns how many places the fine value carries once converted.
@@ -332,7 +372,7 @@ func inLessGranular(q, o Quantity) (granularity, bool) {
 		isCalendarUnit(q.unit) && isCalendarUnit(o.unit) {
 		// The calendar's own units, and a quantity without a unit, which takes
 		// the other's: no offset, so one of the one unit measures a step
-		step, err := Quantity{value: one, unit: o.unit}.valueIn(q)
+		step, err := unitStep(o.unit, q.unit)
 		if err != nil {
 			return granularity{}, false
 		}
@@ -346,13 +386,12 @@ func inLessGranular(q, o Quantity) (granularity, bool) {
 		return granularity{}, false
 	}
 	if factor.Cmp(big.NewRat(1, 1)) > 0 {
-		converted, convertErr := ucum.Unscale(q.value, factor)
-		step, stepErr := ucum.Unscale(one, factor)
-		return granularity{coarse: o, fine: q, converted: converted, fineStep: step}, convertErr == nil && stepErr == nil
+		converted, rational, convertErr := ucum.Unscale(q.value, factor)
+		step := stepOf(new(big.Rat).Inv(factor))
+		return granularity{coarse: o, fine: q, converted: converted, exact: quotientOf(rational), fineStep: step}, belowOnly(convertErr)
 	}
-	converted, convertErr := ucum.Scale(o.value, factor)
-	step, stepErr := ucum.Scale(one, factor)
-	return granularity{coarse: q, fine: o, converted: converted, fineStep: step}, convertErr == nil && stepErr == nil
+	converted, rational, convertErr := ucum.Scale(o.value, factor)
+	return granularity{coarse: q, fine: o, converted: converted, exact: quotientOf(rational), fineStep: stepOf(factor)}, belowOnly(convertErr)
 }
 
 // inLessGranularByPoints is inLessGranular for units on a scale with an
@@ -367,23 +406,23 @@ func inLessGranularByPoints(q, o Quantity) (granularity, bool) {
 	if ucum.SameScale(convertibleUnit(o.unit), convertibleUnit(q.unit)) {
 		return granularity{coarse: q, fine: o, converted: o.value}, true
 	}
-	step, err := ucum.Step(convertibleUnit(o.unit), convertibleUnit(q.unit))
+	stepRat, err := ucum.Step(convertibleUnit(o.unit), convertibleUnit(q.unit))
 	if err != nil {
 		return granularity{}, false
 	}
-	return inUnitOfStep(q, o, step)
+	return inUnitOfStep(q, o, stepOf(new(big.Rat).Abs(stepRat)))
 }
 
 // inUnitOfStep converts into the less granular unit, given how much of q's
 // unit a step of o's unit is; on a tie, q's, the left one.
 func inUnitOfStep(q, o Quantity, step decimal.Decimal) (granularity, bool) {
 	if step.GreaterThan(decimal.NewFromInt(1)) {
-		converted, err := q.valueIn(o)
-		inverse := decimal.NewFromInt(1).DivRound(step, 34)
-		return granularity{coarse: o, fine: q, converted: converted, fineStep: inverse}, err == nil
+		converted, exact, err := q.convertIn(o)
+		inverse := inverseOrder(step)
+		return granularity{coarse: o, fine: q, converted: converted, exact: exact, fineStep: inverse}, belowOnly(err)
 	}
-	converted, err := o.valueIn(q)
-	return granularity{coarse: q, fine: o, converted: converted, fineStep: step}, err == nil
+	converted, exact, err := o.convertIn(q)
+	return granularity{coarse: q, fine: o, converted: converted, exact: exact, fineStep: step}, belowOnly(err)
 }
 
 // matchingUCUMUnit returns the UCUM unit a calendar duration matches: its
@@ -659,27 +698,218 @@ func isCalendarUnit(unit string) bool {
 	return ok
 }
 
-// convertCalendar restates a calendar duration in another calendar unit,
-// choosing the shortest conversion chain — which the specification requires:
-// "If converting to/from years or months you shall use the shortest conversion
-// chain possible".
-func convertCalendar(value decimal.Decimal, from, to string) (decimal.Decimal, bool) {
-	if from == to {
-		return value, true
+// calendarRatio es cuántas de una unidad de calendario vale una de otra, como una
+// fracción reducida de enteros: los largos, en milisegundos, y un año contra un
+// mes es 12.
+type calendarRatio struct {
+	numerator, denominator decimal.Decimal
+	// whole es un divisor de uno: la razón es un entero
+	whole bool
+	// grows es una razón mayor que 1: solo ella saca un valor de la cota
+	grows bool
+	// places son los lugares que a lo más suma un cociente por el divisor: el mayor
+	// exponente de 2 y 5 en él, como 1/60 = 1/(2^2·3·5) suma dos
+	places int
+	// rest es lo que al divisor le queda de otros primos, 3 en 1/60: el cociente
+	// termina solo donde divide al valor
+	rest    int64
+	restBig *big.Int
+	// denInt es el divisor entero
+	denInt int64
+	// unit es lo que vale una unidad en la otra, hallado una vez: es lo que pide
+	// el paso cada vez que ~ compara
+	unit decimal.Decimal
+}
+
+// calendarRatios tiene la razón de cada pareja de palabras de calendario, hallada una vez.
+var calendarRatios = func() map[[2]string]calendarRatio {
+	ratios := make(map[[2]string]calendarRatio, len(calendarUnitMilliseconds)*len(calendarUnitMilliseconds))
+	one := decimal.NewFromInt(1)
+	for from := range calendarUnitMilliseconds {
+		for to := range calendarUnitMilliseconds {
+			lengthFrom, lengthTo, _ := calendarLengths(from, to)
+			num, den := lengthFrom.IntPart(), lengthTo.IntPart()
+			divisor := gcd(num, den)
+			num, den = num/divisor, den/divisor
+			twos, fives, rest := 0, 0, den
+			for ; rest%2 == 0; rest /= 2 {
+				twos++
+			}
+			for ; rest%5 == 0; rest /= 5 {
+				fives++
+			}
+			ratio := calendarRatio{
+				numerator:   decimal.NewFromInt(num),
+				denominator: decimal.NewFromInt(den),
+				whole:       den == 1,
+				grows:       num > den,
+				places:      max(twos, fives),
+				rest:        rest,
+				restBig:     big.NewInt(rest),
+				denInt:      den,
+			}
+			if unit, _, err := ratio.apply(one); err == nil {
+				ratio.unit = unit
+			}
+			ratios[[2]string{from, to}] = ratio
+		}
 	}
-	if !isCalendarUnit(from) || !isCalendarUnit(to) {
-		return decimal.Decimal{}, false
+	return ratios
+}()
+
+func gcd(a, b int64) int64 {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
+}
+
+// apply convierte un valor por la razón: exacto donde termina en 1000 lugares, a
+// 34 lugares si no (decimals.FromRat), y da el cociente del que se escribió donde
+// no es el valor mismo. err es ucum.ErrUnderflow para un valor distinto de cero
+// por debajo del menor decimal.
+func (r calendarRatio) apply(value decimal.Decimal) (decimal.Decimal, exactQuotient, error) {
+	written, exact, err := r.write(value)
+	if err == nil && r.grows && !InDecimalRange(written) {
+		return decimal.Decimal{}, exact, ErrDecimalRange
+	}
+	return written, exact, err
+}
+
+// write es apply sin la guarda de la cota.
+func (r calendarRatio) write(value decimal.Decimal) (decimal.Decimal, exactQuotient, error) {
+	if value.IsZero() {
+		return decimal.New(0, 0), exactQuotient{}, nil
+	}
+	scaled := value.Mul(r.numerator)
+	if r.whole {
+		return decimals.Natural(scaled), exactQuotient{}, nil
+	}
+	exact := exactQuotient{scaled, r.denominator}
+	if r.unit.Sign() != 0 && value.Equal(oneDecimal) {
+		return r.unit, exact, nil
 	}
 
-	// Year against month is the one pair that does not go through a duration
-	if fromFactor, ok := yearsAndMonths[from]; ok {
-		if toFactor, ok := yearsAndMonths[to]; ok {
-			return value.Mul(decimal.NewFromInt(int64(fromFactor))).
-				DivRound(decimal.NewFromInt(int64(toFactor)), DivisionPlaces), true
+	// El cociente termina donde lo que el divisor tiene además de 2 y 5 divide al
+	// valor, en a lo más los lugares del valor y los de esos dos
+	places := decimals.RepeatingPlaces
+	if r.rest == 1 || divides(value, r) {
+		places = max(0, -int(scaled.Exponent())) + r.places
+	}
+	if places <= decimals.ExactPlaces {
+		if quotient, ok := longDivide(scaled, r.denInt, places); ok && !quotient.IsZero() {
+			return decimals.Natural(quotient), exact, nil
+		}
+		if quotient := scaled.DivRound(r.denominator, int32(places)); !quotient.IsZero() {
+			return decimals.Natural(quotient), exact, nil
 		}
 	}
 
-	return value.Mul(calendarUnitMilliseconds[from]).DivRound(calendarUnitMilliseconds[to], DivisionPlaces), true
+	// Lo que ni 34 lugares escriben, o más de 1000 lugares exactos, lo decide el racional
+	written, ok := decimals.FromRat(new(big.Rat).Quo(scaled.Rat(), r.denominator.Rat()))
+	if !ok {
+		return decimal.Decimal{}, exact, ucum.ErrUnderflow
+	}
+	return written, exact, nil
+}
+
+// longDivide divide un valor de coeficiente de 64 bits por un divisor entero
+// chico a los lugares dados, con el empate lejos del cero, por división larga en
+// palabras de 64 bits: el mismo resultado que DivRound, con una fracción de sus
+// asignaciones (revisión de código 2, hallazgo 4). ok es falso donde no cabe en
+// palabras y lo hace DivRound.
+func longDivide(value decimal.Decimal, den int64, places int) (decimal.Decimal, bool) {
+	small := value.CoefficientInt64()
+	if !decimal.New(small, value.Exponent()).Equal(value) || den <= 0 || den >= 1<<35 {
+		return decimal.Decimal{}, false
+	}
+	// lugares que la división larga debe sacar después del entero: 10^(exp+places)
+	digits := int(value.Exponent()) + places
+	if digits < 0 || digits > 200 {
+		return decimal.Decimal{}, false
+	}
+	negative := small < 0
+	magnitude := uint64(small) //nolint:gosec // se niega abajo si es negativo
+	if negative {
+		magnitude = -magnitude
+	}
+	divisor := uint64(den)
+	remainder := magnitude % divisor
+	result := new(big.Int).SetUint64(magnitude / divisor)
+	chunk := new(big.Int)
+	for left := digits; left > 0; {
+		step := min(left, 17)
+		power := pow10Words[step]
+		hi, lo := bits.Mul64(remainder, power)
+		quotient, next := bits.Div64(hi, lo, divisor)
+		result.Mul(result, chunk.SetUint64(power)).Add(result, chunk.SetUint64(quotient))
+		remainder = next
+		left -= step
+	}
+	if remainder*2 >= divisor {
+		result.Add(result, big.NewInt(1))
+	}
+	if negative {
+		result.Neg(result)
+	}
+	return decimal.NewFromBigInt(result, -int32(places)), true //nolint:gosec // places <= ExactPlaces
+}
+
+// pow10Words son las potencias de diez que caben en una palabra de 64 bits y
+// sirven de paso a la división larga.
+var pow10Words = [18]uint64{1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17}
+
+// divides dice si el resto de la razón divide al coeficiente del valor.
+func divides(value decimal.Decimal, r calendarRatio) bool {
+	if small := value.CoefficientInt64(); decimal.New(small, value.Exponent()).Equal(value) {
+		return small%r.rest == 0
+	}
+	coefficient := value.Coefficient()
+	return coefficient.Mod(coefficient, r.restBig).Sign() == 0
+}
+
+var oneDecimal = decimal.NewFromInt(1)
+
+// exactQuotient es un valor que la conversión no ha redondeado: numerador sobre
+// divisor, enteros o decimales. El valor cero no es cociente: es un valor que es
+// su propio decimal.
+type exactQuotient struct{ numerator, denominator decimal.Decimal }
+
+// quotientOf es el cociente que es un racional.
+func quotientOf(r *big.Rat) exactQuotient {
+	if r == nil {
+		return exactQuotient{}
+	}
+	return exactQuotient{decimal.NewFromBigInt(r.Num(), 0), decimal.NewFromBigInt(r.Denom(), 0)}
+}
+
+// convertCalendar restates a calendar duration in another calendar unit,
+// choosing the shortest conversion chain — which the specification requires:
+// "If converting to/from years or months you shall use the shortest conversion
+// chain possible" — y exacta (plan 042): los largos son enteros, así que el
+// valor es una razón por un entero y se escribe como la de UCUM
+// (decimals.FromRat), el mismo valor por uno u otro sistema.
+//
+// handled es falso salvo que ambas unidades sean palabras de calendario; err es
+// ucum.ErrUnderflow para un valor distinto de cero por debajo del menor decimal.
+// Quien llama ha dejado el valor dentro de DecimalDigits.
+func convertCalendar(value decimal.Decimal, from, to string) (converted decimal.Decimal, handled bool, err error) {
+	converted, _, handled, err = convertCalendarExact(value, from, to)
+	return converted, handled, err
+}
+
+// convertCalendarExact es convertCalendar, y da también el cociente del que se
+// escribió el decimal, ninguno donde el valor es exacto como está.
+func convertCalendarExact(value decimal.Decimal, from, to string) (converted decimal.Decimal, exact exactQuotient, handled bool, err error) {
+	if from == to {
+		return value, exactQuotient{}, true, nil
+	}
+	ratio, ok := calendarRatios[[2]string{from, to}]
+	if !ok {
+		return decimal.Decimal{}, exactQuotient{}, false, nil
+	}
+	converted, exact, err = ratio.apply(value)
+	return converted, exact, true, err
 }
 
 // explicitCalendarToUCUM extends calendarToUCUM with the two keywords that have
@@ -706,21 +936,37 @@ var ucumCodeToCalendar = map[string]string{
 // valueIn returns q's value expressed in target's unit.
 // Returns ErrIncompatibleUnits when the two units are not commensurable.
 func (q Quantity) valueIn(target Quantity) (decimal.Decimal, error) {
+	converted, _, err := q.convertIn(target)
+	return converted, err
+}
+
+// convertIn es valueIn, y da también el cociente exacto del que se escribió el
+// valor: ninguno donde pasa sin tocar o no tiene forma racional.
+func (q Quantity) convertIn(target Quantity) (decimal.Decimal, exactQuotient, error) {
 	// Same unit, or a unitless operand: the value carries over untouched.
 	if q.unit == target.unit || q.unit == "" || target.unit == "" {
-		return q.value, nil
+		return q.value, exactQuotient{}, nil
+	}
+
+	// Un operando fuera de lo que el motor guarda no se convierte: hacerlo
+	// racional cuesta sus dígitos (plan 042, A2)
+	if !InDecimalRange(q.value) {
+		return decimal.Decimal{}, exactQuotient{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, target.unit, q.unit)
 	}
 
 	// Two calendar durations convert within the calendar
-	if converted, ok := convertCalendar(q.value, q.unit, target.unit); ok {
-		return converted, nil
+	if converted, exact, handled, err := convertCalendarExact(q.value, q.unit, target.unit); handled {
+		if err != nil {
+			return decimal.Decimal{}, exact, fmt.Errorf("%w (%w): %s and %s", ErrIncompatibleUnits, err, target.unit, q.unit)
+		}
+		return converted, exact, nil
 	}
 
-	converted, err := ucum.Convert(q.value, convertibleUnit(q.unit), convertibleUnit(target.unit))
+	converted, rational, err := ucum.ConvertExact(q.value, convertibleUnit(q.unit), convertibleUnit(target.unit))
 	if err != nil {
-		return decimal.Decimal{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, target.unit, q.unit)
+		return decimal.Decimal{}, quotientOf(rational), fmt.Errorf("%w (%w): %s and %s", ErrIncompatibleUnits, err, target.unit, q.unit)
 	}
-	return converted, nil
+	return converted, quotientOf(rational), nil
 }
 
 // compareExact ordena dos cantidades de unidades distintas por sus valores
@@ -803,22 +1049,34 @@ func dropTrailingZeros(d decimal.Decimal) decimal.Decimal {
 // result in empty", ErrIncompatibleUnits. Two in the same unit add, 1 'Cel' +
 // 1 'Cel' being 2 'Cel', which the text leaves open.
 func (q Quantity) Add(other Quantity) (Quantity, error) {
+	if err := q.operandsInRange(other); err != nil {
+		return Quantity{}, err
+	}
 	unit, lhs, rhs, err := q.inFinerUnit(other)
 	if err != nil {
 		return Quantity{}, err
 	}
 	sum := decimals.Computed(lhs.Add(rhs))
+	if !InDecimalRange(sum) {
+		return Quantity{}, fmt.Errorf("%w: a sum beyond the bound", ErrDecimalRange)
+	}
 	return Quantity{value: sum, unit: q.acrossTimeSystems(other, unit, sum)}, nil
 }
 
 // Subtract subtracts two quantities.
 // Units are handled as in [Quantity.Add].
 func (q Quantity) Subtract(other Quantity) (Quantity, error) {
+	if err := q.operandsInRange(other); err != nil {
+		return Quantity{}, err
+	}
 	unit, lhs, rhs, err := q.inFinerUnit(other)
 	if err != nil {
 		return Quantity{}, err
 	}
 	difference := decimals.Computed(lhs.Sub(rhs))
+	if !InDecimalRange(difference) {
+		return Quantity{}, fmt.Errorf("%w: a difference beyond the bound", ErrDecimalRange)
+	}
 	return Quantity{value: difference, unit: q.acrossTimeSystems(other, unit, difference)}, nil
 }
 
@@ -852,7 +1110,7 @@ func (q Quantity) inFinerUnit(other Quantity) (unit string, lhs, rhs decimal.Dec
 		return "", decimal.Decimal{}, decimal.Decimal{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, other.unit)
 	}
 	// One of other's unit, in q's: below one, other's unit is the finer
-	step, err := Quantity{value: decimal.NewFromInt(1), unit: other.unit}.valueIn(q)
+	step, err := unitStep(other.unit, q.unit)
 	if err != nil {
 		return "", decimal.Decimal{}, decimal.Decimal{}, err
 	}
@@ -1001,9 +1259,76 @@ func SumQuantities(quantities []Quantity) (Quantity, bool) {
 	return Quantity{value: total, unit: unit}, true
 }
 
-// unitStep es lo que vale una unidad en otra: 1 'g' en 'mg' es 1000.
+// unitStep es lo que vale una unidad en otra: 1 'g' en 'mg' es 1000. Es la
+// razón entre las dos unidades, y no la conversión de un valor: una unidad
+// mucho menor que otra, 1 '10*-1000.mm' en 'm', vale menos que lo que el motor
+// guarda y es cero aquí, que solo la ordena (plan 042, revisión de código 1,
+// hallazgo 1). El desborde por abajo es de un operando, que se convierte con
+// valueIn.
 func unitStep(from, to string) (decimal.Decimal, error) {
+	if from == to || from == "" || to == "" {
+		return decimal.NewFromInt(1), nil
+	}
+	if ratio, ok := calendarRatios[[2]string{from, to}]; ok {
+		return ratio.unit, nil
+	}
+	factor, err := ucum.Factor(convertibleUnit(from), convertibleUnit(to))
+	if err == nil {
+		return decimals.FromRatStep(factor), nil
+	}
+	if !ucum.NotLinear(err) {
+		return decimal.Decimal{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, to, from)
+	}
 	return Quantity{value: decimal.NewFromInt(1), unit: from}.valueIn(Quantity{unit: to})
+}
+
+// stepOf es lo que vale una unidad fina en la gruesa, para dar la posición de su
+// primer dígito, que es lo único que finePlaces usa. Un paso que el decimal no
+// escribe, por debajo de 10^-1000 o redondeado a cero en 34 lugares, no es un
+// paso desconocido: su orden sale del racional (revisión de código 2, hallazgo 2).
+func stepOf(r *big.Rat) decimal.Decimal {
+	if step := decimals.FromRatStep(r); !step.IsZero() || r.Sign() == 0 {
+		return step
+	}
+	// 10^d con d = lugares del numerador menos los del divisor, o uno menos
+	d := len(r.Num().String()) - len(r.Denom().String())
+	scaledNum, scaledDen := new(big.Int).Set(r.Num()), new(big.Int).Set(r.Denom())
+	ten := big.NewInt(10)
+	if d >= 0 {
+		scaledDen.Mul(scaledDen, new(big.Int).Exp(ten, big.NewInt(int64(d)), nil))
+	} else {
+		scaledNum.Mul(scaledNum, new(big.Int).Exp(ten, big.NewInt(int64(-d)), nil))
+	}
+	if scaledNum.Cmp(scaledDen) < 0 {
+		d--
+	}
+	return decimal.New(1, int32(d)) //nolint:gosec // d lo acota el tamaño de un racional
+}
+
+// inverseOrder es un paso de la posición del primer dígito del inverso de otro:
+// el de 1/step, sin dividir, que a 34 lugares da cero para un paso enorme.
+func inverseOrder(step decimal.Decimal) decimal.Decimal {
+	position := int64(step.Exponent()) + int64(step.NumDigits()) - 1
+	if !step.Equal(decimal.New(1, int32(position))) { //nolint:gosec // la posición cabe en int32 con el exponente
+		position++
+	}
+	return decimal.New(1, int32(-position)) //nolint:gosec // idem
+}
+
+// belowOnly dice si una conversión no falló, o solo desbordó por abajo: ~ redondea
+// el cociente exacto y no necesita el decimal que no cabe.
+func belowOnly(err error) bool {
+	return err == nil || errors.Is(err, ucum.ErrUnderflow)
+}
+
+// operandsInRange pide a los dos operandos de una suma o resta estar dentro de la
+// cota antes de cualquier aritmética: el que no se convierte también se suma
+// (revisión de código 1, hallazgo 2).
+func (q Quantity) operandsInRange(other Quantity) error {
+	if !InDecimalRange(q.value) || !InDecimalRange(other.value) {
+		return fmt.Errorf("%w: a quantity beyond the bound", ErrDecimalRange)
+	}
+	return nil
 }
 
 // finestUnit elige la unidad final de una suma entre las distintas, ordenadas:

@@ -56,6 +56,11 @@ func InDecimalRange(d decimal.Decimal) bool {
 	if d.IsZero() {
 		return true
 	}
+	// Un coeficiente de 64 bits se cuenta sin copiarlo (revisión de código 1,
+	// hallazgo 6): el de un valor corriente, que no desborda por sus dígitos
+	if small := d.CoefficientInt64(); decimal.New(small, d.Exponent()).Equal(d) {
+		return exponent+int64(d.NumDigits()) <= DecimalDigits
+	}
 	// A coefficient of b bits has at most b·log10(2) + 1 digits; well within the
 	// bound, the count is not needed, and counting a large coefficient's
 	// digits costs a power of ten

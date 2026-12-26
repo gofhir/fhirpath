@@ -1,0 +1,87 @@
+# Calendar conversions as exact as UCUM ones (FP-42, plan 042): a calendar duration converted by a
+# whole ratio exactly, one that ends exactly (D1), one that repeats at 34 places (D2), and ~ rounding
+# the exact converted value once (D3), over a bare Patient: resource<TAB>expression<TAB>version.
+# Compared byte for byte; expected answers of this engine are written by hand in
+# difftest/calendar_conversion_test.go before the run; the other engines' answers: plan 042 section 5.
+p.json	(0.000000000000000001 minute + 1 second).toString()	4.0.1
+p.json	(0.000000000000000001 minute + 1 second).toString()	5.0.0
+p.json	(0.000000000000000001 minute = 0.00000000000000006 second)	4.0.1
+p.json	(0.000000000000000001 minute = 0.00000000000000006 second)	5.0.0
+p.json	(1 second + 1 minute).toString()	4.0.1
+p.json	(1 second + 1 minute).toString()	5.0.0
+p.json	(1.5 minute + 1 second).toString()	4.0.1
+p.json	(1.5 minute + 1 second).toString()	5.0.0
+p.json	(1.0 minute + 1 second).toString()	4.0.1
+p.json	(1.0 minute + 1 second).toString()	5.0.0
+p.json	(1 day + 0.0000001 second).toString()	4.0.1
+p.json	(1 day + 0.0000001 second).toString()	5.0.0
+p.json	(1 year + 1 month).toString()	4.0.1
+p.json	(1 year + 1 month).toString()	5.0.0
+p.json	(1.5 year + 1 month).toString()	4.0.1
+p.json	(1.5 year + 1 month).toString()	5.0.0
+p.json	(1 week + 1 day).toString()	4.0.1
+p.json	(1 week + 1 day).toString()	5.0.0
+p.json	(1 second + 1 millisecond).toString()	4.0.1
+p.json	(1 second + 1 millisecond).toString()	5.0.0
+p.json	(1 minute = 60 seconds)	4.0.1
+p.json	(1 minute = 60 seconds)	5.0.0
+p.json	(1 second ~ 0.0166666666666667 minute)	4.0.1
+p.json	(1 second ~ 0.0166666666666667 minute)	5.0.0
+p.json	(0.000000000000000001 hour + 1 second).toString()	4.0.1
+p.json	(0.000000000000000001 hour + 1 second).toString()	5.0.0
+p.json	(0.0000000000000000001 day + 1 millisecond).toString()	4.0.1
+p.json	(0.0000000000000000001 day + 1 millisecond).toString()	5.0.0
+p.json	(29.999999999999999999 seconds ~ 1 minute)	4.0.1
+p.json	(29.999999999999999999 seconds ~ 1 minute)	5.0.0
+p.json	(1 minute ~ 29.999999999999999999 seconds)	4.0.1
+p.json	(1 minute ~ 29.999999999999999999 seconds)	5.0.0
+p.json	(29.999999999999999999999999999999999999 seconds ~ 1 minute)	4.0.1
+p.json	(29.999999999999999999999999999999999999 seconds ~ 1 minute)	5.0.0
+p.json	(1 minute ~ 29.999999999999999999999999999999999999 seconds)	4.0.1
+p.json	(1 minute ~ 29.999999999999999999999999999999999999 seconds)	5.0.0
+p.json	(29.999999999999999999999999999999999999 's' ~ 1 'min')	4.0.1
+p.json	(29.999999999999999999999999999999999999 's' ~ 1 'min')	5.0.0
+p.json	(1 'min' ~ 29.999999999999999999999999999999999999 's')	4.0.1
+p.json	(1 'min' ~ 29.999999999999999999999999999999999999 's')	5.0.0
+p.json	(30 seconds ~ 1 minute)	4.0.1
+p.json	(30 seconds ~ 1 minute)	5.0.0
+p.json	(1 minute ~ 30 seconds)	4.0.1
+p.json	(1 minute ~ 30 seconds)	5.0.0
+p.json	(-30 seconds ~ -1 minute)	4.0.1
+p.json	(-30 seconds ~ -1 minute)	5.0.0
+p.json	(-1 minute ~ -30 seconds)	4.0.1
+p.json	(-1 minute ~ -30 seconds)	5.0.0
+p.json	(150 seconds ~ 2 minutes)	4.0.1
+p.json	(150 seconds ~ 2 minutes)	5.0.0
+p.json	(2 minutes ~ 150 seconds)	4.0.1
+p.json	(2 minutes ~ 150 seconds)	5.0.0
+p.json	(150 seconds ~ 3 minutes)	4.0.1
+p.json	(150 seconds ~ 3 minutes)	5.0.0
+p.json	(3 minutes ~ 150 seconds)	4.0.1
+p.json	(3 minutes ~ 150 seconds)	5.0.0
+p.json	(0.000000000000000001 minute ~ 0.00000000000000006 second)	4.0.1
+p.json	(0.000000000000000001 minute ~ 0.00000000000000006 second)	5.0.0
+p.json	(0.00000000000000006 second ~ 0.000000000000000001 minute)	4.0.1
+p.json	(0.00000000000000006 second ~ 0.000000000000000001 minute)	5.0.0
+p.json	(1 year ~ 12 months)	4.0.1
+p.json	(1 year ~ 12 months)	5.0.0
+p.json	(12 months ~ 1 year)	4.0.1
+p.json	(12 months ~ 1 year)	5.0.0
+p.json	(1 year ~ 11 months)	4.0.1
+p.json	(1 year ~ 11 months)	5.0.0
+p.json	(11 months ~ 1 year)	4.0.1
+p.json	(11 months ~ 1 year)	5.0.0
+p.json	(1 second).toQuantity('minute').toString()	4.0.1
+p.json	(1 second).toQuantity('minute').toString()	5.0.0
+p.json	(10 months).toQuantity('year').toString()	4.0.1
+p.json	(10 months).toQuantity('year').toString()	5.0.0
+p.json	(1 's').toQuantity('min').toString()	4.0.1
+p.json	(1 's').toQuantity('min').toString()	5.0.0
+p.json	(0.000000000000000001 minute).toQuantity('second').toString()	4.0.1
+p.json	(0.000000000000000001 minute).toQuantity('second').toString()	5.0.0
+p.json	(0.000000000000000001 minute).combine(1 second).sum().toString()	4.0.1
+p.json	(0.000000000000000001 minute).combine(1 second).sum().toString()	5.0.0
+p.json	(0.000000000000000000000000000000000001 'min').toQuantity('s').toString()	4.0.1
+p.json	(0.000000000000000000000000000000000001 'min').toQuantity('s').toString()	5.0.0
+p.json	(180 'deg').toQuantity('rad').toString()	4.0.1
+p.json	(180 'deg').toQuantity('rad').toString()	5.0.0
