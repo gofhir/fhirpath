@@ -184,11 +184,12 @@ func TestDecimal(t *testing.T) {
 		d1 := MustDecimal("10.5")
 		d2 := MustDecimal("3.5")
 
-		if d1.Add(d2).String() != "14" {
-			t.Errorf("expected 14, got %s", d1.Add(d2).String())
+		// H1 (plan 041): un valor calculado se escribe con la escala que lleva
+		if d1.Add(d2).String() != "14.0" {
+			t.Errorf("expected 14.0, got %s", d1.Add(d2).String())
 		}
-		if d1.Subtract(d2).String() != "7" {
-			t.Errorf("expected 7, got %s", d1.Subtract(d2).String())
+		if d1.Subtract(d2).String() != "7.0" {
+			t.Errorf("expected 7.0, got %s", d1.Subtract(d2).String())
 		}
 	})
 

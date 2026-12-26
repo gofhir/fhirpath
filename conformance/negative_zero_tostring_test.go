@@ -59,10 +59,10 @@ func negZeroRows() []negZeroRow {
 		{"iif", negZeroPatient, "iif(true, -0.00, 1).toString()", str("0.00")},
 		{"iif", negZeroPatient, "iif(false, 1, -0.0).toString()", str("0.0")},
 		{"seeded aggregate", negZeroPatient, "(1).aggregate($total, -0.00).toString()", str("0.00")},
-		// un sum() calculado no lleva texto: se escribe 0, también negado (C2)
-		{"negated sum", negZeroPatient, "(-(0.00).sum()).toString()", str("0")},
-		{"negated computed zero", negZeroPatient, "(-(0.00 - 0.00)).toString()", str("0")},
-		{"computed zero", negZeroPatient, "(0.00 - 0.00).toString()", str("0")},
+		// un sum() calculado lleva la escala de sus items (plan 041, H4), también negado (C2)
+		{"negated sum", negZeroPatient, "(-(0.00).sum()).toString()", str("0.00")},
+		{"negated computed zero", negZeroPatient, "(-(0.00 - 0.00)).toString()", str("0.00")},
+		{"computed zero", negZeroPatient, "(0.00 - 0.00).toString()", str("0.00")},
 		{"computed zero as a Quantity", negZeroPatient, "(0.00 - 0.00).toQuantity().toString()", str("0.00 '1'")},
 		// Quantity: el valor no tiene signo y el Quantity entero ya escribía sin él
 		{"Quantity literal", negZeroPatient, "(-0.0 'mg').toString()", str("0.0 'mg'")},
@@ -212,16 +212,17 @@ func TestNegateOfAZeroWrittenThroughTheAPIHasNoSign(t *testing.T) {
 }
 
 // T2: los ceros del borde y los calculados quedan fijados aparte, como en 039:
-// un cero tomado al borde del rango escribe 1000 lugares, un cero calculado no
-// tiene texto, y el Quantity entero de un cero escrito no lleva signo.
+// un cero tomado al borde del rango escribe 1000 lugares, un cero calculado
+// escribe los lugares que lleva (plan 041, H1), y el Quantity entero de un cero
+// escrito no lleva signo.
 func TestToStringOfClampedAndComputedZerosIsPinned(t *testing.T) {
 	for _, v := range versionModels {
 		for expr, want := range map[string]string{
-			"(0.00 - 0.00).toString()":              str("0"),
-			"(-(0.00 - 0.00)).toString()":           str("0"),
+			"(0.00 - 0.00).toString()":              str("0.00"),
+			"(-(0.00 - 0.00)).toString()":           str("0.00"),
 			"(0.00 - 0.00).toQuantity().toString()": str("0.00 '1'"),
-			"(0.0 * -1).toString()":                 str("0"),
-			// la resta renderiza 0 pero retiene la escala 2 (FP-12, FP-15): la
+			"(0.0 * -1).toString()":                 str("0.0"),
+			// la resta escribe 0.00 y retiene la escala 2 (plan 041, H1): la
 			// negación la conserva, y con ella la precisión y los límites del 0.00
 			"(0.00 - 0.00).precision()":                  "[Integer 2]",
 			"(0.00 - 0.00).lowBoundary().toString()":     str("-0.00500000"),

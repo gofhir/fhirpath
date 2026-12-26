@@ -241,11 +241,11 @@ func wholeOf(name string, input types.Collection, whole func(decimal.Decimal) de
 	return quantityResult(whole(q.Value()), q.Unit()), nil
 }
 
-// quantityResult is a rounded quantity, at its natural scale as a rounded
-// Decimal is, 1.5 'mg'.round(2) being 1.5 'mg', and empty past the decimals
-// this engine holds, as arithmetic overflows.
+// quantityResult es un Quantity redondeado, a la escala a que se redondeó como
+// un Decimal redondeado, 1.5 'mg'.round(2) es 1.50 'mg' (plan 041, H4), y vacío
+// pasado lo que los decimales de este motor guardan, como desbordan las operaciones.
 func quantityResult(value decimal.Decimal, unit string) types.Collection {
-	q, ok := types.WithinRange(types.NewQuantityFromDecimal(decimals.Natural(value), unit))
+	q, ok := types.WithinRange(types.NewQuantityFromDecimal(decimals.Computed(value), unit))
 	if !ok {
 		return types.Collection{}
 	}
@@ -424,11 +424,13 @@ func fnRound(_ *eval.Context, input types.Collection, args []interface{}) (types
 		}
 		return quantityResult(q.Value().Round(precision), q.Unit()), nil
 	}
-	d, err := types.NewDecimal(decimals.Format(value.Round(precision)))
-	if err != nil {
+	// El resultado lleva la escala pedida, (1.0).round(2) es 1.00 (plan 041, H4);
+	// a la izquierda de la coma, 15.round(-1), es 20 sin lugares
+	rounded := decimals.Computed(value.Round(precision))
+	if !types.InDecimalRange(rounded) {
 		return types.Collection{}, nil
 	}
-	return types.Collection{d}, nil
+	return types.Collection{types.NewDecimalFromDecimal(rounded)}, nil
 }
 
 // fnSqrt returns the square root.
@@ -475,7 +477,7 @@ func fnSum(ctx *eval.Context, input types.Collection, _ []interface{}) (types.Co
 		if err != nil {
 			return nil, err
 		}
-		total, ok := sumQuantities(quantities)
+		total, ok := types.SumQuantities(quantities)
 		if !ok {
 			return types.Collection{}, nil
 		}
@@ -492,11 +494,12 @@ func fnSum(ctx *eval.Context, input types.Collection, _ []interface{}) (types.Co
 	}
 	// Return Integer if all inputs were Integer, otherwise Decimal
 	if hasDecimal {
-		d, err := types.NewDecimal(decimals.Format(sum))
-		if err != nil {
+		// La suma lleva la mayor escala de sus items, (1.0 | 2.00).sum() es 3.00
+		// (plan 041, H4); una suma fuera de lo que el motor guarda desborda
+		if !types.InDecimalRange(sum) {
 			return types.Collection{}, nil
 		}
-		return types.Collection{d}, nil
+		return types.Collection{types.NewDecimalFromDecimal(decimals.Computed(sum))}, nil
 	}
 	// A sum past the int64 range is an overflow, and empty
 	return wholeInteger(sum)
@@ -562,20 +565,6 @@ func allQuantities(name string, input types.Collection) ([]types.Quantity, bool,
 func quantityItem(item types.Value) (types.Quantity, bool) {
 	q, ok, err := eval.AsQuantity(item)
 	return q, ok && err == nil
-}
-
-// sumQuantities adds quantities as + adds them; false where two do not
-// combine.
-func sumQuantities(quantities []types.Quantity) (types.Quantity, bool) {
-	total := quantities[0]
-	for _, q := range quantities[1:] {
-		next, err := total.Add(q)
-		if err != nil {
-			return types.Quantity{}, false
-		}
-		total = next
-	}
-	return total, true
 }
 
 // findExtreme finds the minimum or, when findMin is false, the maximum of a
@@ -842,17 +831,17 @@ func fnAvg(ctx *eval.Context, input types.Collection, _ []interface{}) (types.Co
 	if err := ctx.CheckCancellation(); err != nil {
 		return nil, err
 	}
-	count := decimal.NewFromInt(int64(len(input)))
 	if quantities, ok, err := allQuantities("avg", input); ok || err != nil {
 		if err != nil {
 			return nil, err
 		}
-		total, ok := sumQuantities(quantities)
+		total, ok := types.SumQuantities(quantities)
 		if !ok {
 			return types.Collection{}, nil
 		}
-		avg, err := total.Divide(count)
-		if err != nil {
+		// el total no se acota: es el promedio el que desborda o no (C2)
+		avg, ok := types.MeanOf(total, int64(len(input)))
+		if !ok {
 			return types.Collection{}, nil
 		}
 		return types.Collection{avg}, nil
@@ -862,11 +851,14 @@ func fnAvg(ctx *eval.Context, input types.Collection, _ []interface{}) (types.Co
 	if err != nil {
 		return nil, err
 	}
-	d, err := types.NewDecimal(decimals.Format(sum.DivRound(count, types.DivisionPlaces)))
-	if err != nil {
+	// El total sin redondear ni acotar se divide como cualquier cociente (plan
+	// 041, H2 y H3) y es el promedio el que se acota: dos 9e999 de un recurso no
+	// tienen suma dentro del rango, pero sí un promedio de 9e999 (C2)
+	avg, ok := types.MeanOf(types.NewDecimalFromDecimal(sum), int64(len(input)))
+	if !ok {
 		return types.Collection{}, nil
 	}
-	return types.Collection{d}, nil
+	return types.Collection{avg}, nil
 }
 
 // floatResult wraps the result of a function computed in float64. A result

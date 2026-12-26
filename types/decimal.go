@@ -426,15 +426,16 @@ func (d Decimal) significantPlaces() int32 {
 	return significantPlaces(d.value)
 }
 
-// String returns the decimal string representation. For values created from
-// string parsing, preserves the original representation (e.g., "1.0" stays "1.0").
-// For computed values, writes no exponent and drops the fraction's trailing
-// zeros, whatever a program sets in the decimal library (#237).
+// String devuelve el decimal escrito. Un valor leído de un texto conserva el
+// suyo ("1.0" sigue siendo "1.0"). Uno calculado no tiene texto: se escribe con
+// la escala que lleva, como el valor de un Quantity, 3.00 para 1.50 * 2, sin
+// exponente y sin importar lo que un programa fije en la librería de decimales
+// (#237) (plan 041, H1).
 func (d Decimal) String() string {
 	if d.original != "" {
 		return d.original
 	}
-	return decimals.Format(d.value)
+	return plainDecimalText(d.value)
 }
 
 // StringForm devuelve el decimal como lo escribe toString(): la forma String de
@@ -522,12 +523,18 @@ func (d Decimal) Multiply(other Decimal) Decimal {
 	return Decimal{value: decimals.Computed(d.value.Mul(other.value))}
 }
 
-// Divide returns the result of division.
+// Divide devuelve el cociente: exacto si termina, a 16 lugares si no (véase
+// divideDecimals). Un operando fuera de lo que el motor guarda desborda, como
+// en el operador.
 func (d Decimal) Divide(other Decimal) (Decimal, error) {
 	if other.value.IsZero() {
 		return Decimal{}, fmt.Errorf("division by zero")
 	}
-	return Decimal{value: d.value.DivRound(other.value, DivisionPlaces)}, nil
+	quotient, ok := divideDecimals(d.value, other.value, true)
+	if !ok {
+		return Decimal{}, ErrDecimalRange
+	}
+	return Decimal{value: quotient}, nil
 }
 
 // Negate returns the negation of the decimal.

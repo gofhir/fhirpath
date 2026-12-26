@@ -1,16 +1,14 @@
 # Resume point
 
-- **Active increment:** 040 (FP-11, `(-0.0).toString()`), branch `negative-zero-tostring`.
-  Plan: `docs/plans/040-negative-zero-tostring.md`. Adversarial: round 1 A1-A6 accepted (§3); round 2
-  B1-B2 accepted, the plan splits by route (§3b); round 3 did not converge, the user approved the plan
-  with C1-C4 applied, no fourth round (§4). Implemented (Sonnet, §5), verified by the orchestrator;
-  FP-38 recorded. Code review round 1 (Codex): four medium and two low, all accepted and fixed
-  (M1-M16 killed); verified by the orchestrator (`make check` green; raw mode classified through
-  `sameThreeWay` fails `TestRawModeGroupsByExactAnswersAndPrintsEachOne`).
-  Code review round 2 (Codex): did not converge, two medium (plain subtraction boundaries unpinned; raw printer joins items ambiguously); the rest confirmed fixed. Round-2 fixes applied (M1-M16 killed) and verified by the orchestrator (`make check` green; keeping a `+` on a negated zero fails `TestNegateOfAZeroWrittenThroughTheAPIHasNoSign`). Code review round 3 (Codex): did not converge, one medium in the `-raw` diagnostic (a comma-joined Java line matches two conflicting arrays; plan §8). User decided 2026-12-25: fix without a fourth round. Round-3 fix applied (plan §8, M1-M17 killed) and verified by the orchestrator (`make check` green; a never-indeterminate mutant fails `TestRawSummaryDoesNotBlameAnEngineForAJavaLineHoldingAComma`). **Next: user approval for commit/PR/merge (`fix:`).**
+- **Active increment:** 041 (FP-12, FP-15: the places of a computed decimal), branch
+  `computed-decimal-places`. Plan drafted 2026-12-25: `docs/plans/041-computed-decimal-places.md`
+  (probe battery in §1, 108 rows, 11 min). Rounds 1–2 resolved (plan §3, §3b). Round 3 did not converge (C1–C4, plan §3c); the user applied them without a fourth round and approved the plan 2026-12-25 (§4). **Code review round 3 fixed without a fourth round (user, 2026-12-26; plan §8); verified by the orchestrator (`make check` green; probes; a `count < 0` mutant in `MeanOf` is caught, by the test timeout). **Next: user approval for commit/PR/merge (`fix:`).****
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 040 (FP-11, a negated decimal zero writes no sign; a written one keeps it) merged
+  2026-12-25 as 68e419a (PR #292). Plan: `docs/plans/040-negative-zero-tostring.md` (plan and code
+  review: three rounds each, the third closed by the user's decision). FP-38 recorded.
 - **Merged:** 039 (FP-14, `toString()` of a decimal read with an exponent writes the plain form;
   out of range keeps the text, plan 010) merged 2026-12-25 as 191b571 (PR #291). Plan:
   `docs/plans/039-decimal-tostring-exponent.md` (plan and code review: three rounds each, the third
