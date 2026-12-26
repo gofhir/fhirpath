@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.16.9](https://github.com/gofhir/fhirpath/compare/v1.16.8...v1.16.9) (2026-12-26)
+
+
+### Bug Fixes
+
+* bound collection growth beyond the input with WithMaxCollectionSize ([#242](https://github.com/gofhir/fhirpath/issues/242)) ([#279](https://github.com/gofhir/fhirpath/issues/279)) ([f785427](https://github.com/gofhir/fhirpath/commit/f785427653739198f96006a2b8426b065c71484e))
+* compare nested FHIR Quantities the same way in every position and order without a model (FP-24, FP-25) ([#285](https://github.com/gofhir/fhirpath/issues/285)) ([69a106b](https://github.com/gofhir/fhirpath/commit/69a106bd38e9e1734a177eacbab0e274312ae5cf))
+* compare quantities exactly and key them by UCUM canonical form (FP-31, FP-32) ([#277](https://github.com/gofhir/fhirpath/issues/277)) ([38a17bf](https://github.com/gofhir/fhirpath/commit/38a17bf9688e806dc2b7e51fa8d1652b0a15de04))
+* compare quantities under ~ as decimals once converted to the less granular unit (FP-45) ([#296](https://github.com/gofhir/fhirpath/issues/296)) ([db43c17](https://github.com/gofhir/fhirpath/commit/db43c17823e56cfda0af66087c2568b7b2d09b3b))
+* convert calendar durations and UCUM units exactly where the value ends (FP-42) ([#295](https://github.com/gofhir/fhirpath/issues/295)) ([aacf202](https://github.com/gofhir/fhirpath/commit/aacf202e6addf81d8d2df35d8a0e5793a86f57f5))
+* decide in, contains, distinct() and | as = does (FP-28) ([#275](https://github.com/gofhir/fhirpath/issues/275)) ([fa22f03](https://github.com/gofhir/fhirpath/commit/fa22f030eddcc893c5ab2636317947a429ed1211))
+* give a FHIR Quantity without a unit the unit '1' ([#274](https://github.com/gofhir/fhirpath/issues/274)) ([3d77dbd](https://github.com/gofhir/fhirpath/commit/3d77dbd8a63f9695a091c7071c21b5f38b6a8778))
+* keep FHIR and System Quantities apart in is() and as() (FP-16) ([#287](https://github.com/gofhir/fhirpath/issues/287)) ([e472eba](https://github.com/gofhir/fhirpath/commit/e472eba2f6bea03d5b54ccf2d6324df9f0f2156d))
+* keep no FHIR item in ofType(System.Quantity) (FP-35) ([#288](https://github.com/gofhir/fhirpath/issues/288)) ([83b12b4](https://github.com/gofhir/fhirpath/commit/83b12b458f82090b2d51df2c33e9c82b6df90041))
+* keep no FHIR primitive in ofType(System.X), as the R6 build reads it ([#290](https://github.com/gofhir/fhirpath/issues/290)) ([c09cad9](https://github.com/gofhir/fhirpath/commit/c09cad903fee0d452f1f0d3d0f31b909e3f77a42))
+* leave quantities across a non-rational UCUM unit undecided (FP-33) ([#281](https://github.com/gofhir/fhirpath/issues/281)) ([8c3bda7](https://github.com/gofhir/fhirpath/commit/8c3bda70908dcbc9aff9975b3baa26a40675e1b5))
+* type a complex value's children under ~ as navigation does ([#272](https://github.com/gofhir/fhirpath/issues/272)) ([2905311](https://github.com/gofhir/fhirpath/commit/2905311d5e8009ec9f2524be05233c690dec68b5)), closes [#263](https://github.com/gofhir/fhirpath/issues/263)
+* write a computed decimal at the scale it carries, and keep an exact quotient exact (FP-12, FP-15) ([#293](https://github.com/gofhir/fhirpath/issues/293)) ([34f4212](https://github.com/gofhir/fhirpath/commit/34f42120ce51553283b0dab22509747b13db6655))
+* write a decimal read with an exponent in FHIRPath's String form (FP-14) ([#291](https://github.com/gofhir/fhirpath/issues/291)) ([191b571](https://github.com/gofhir/fhirpath/commit/191b571773506eac0015fe49cbc91228ecaf934d))
+* write a negated decimal zero without a sign (FP-11) ([#292](https://github.com/gofhir/fhirpath/issues/292)) ([68e419a](https://github.com/gofhir/fhirpath/commit/68e419aac16f15e21de3e7224eab9042b1d13064))
+
 ## [1.16.8](https://github.com/gofhir/fhirpath/compare/v1.16.7...v1.16.8) (2026-11-15)
 
 
