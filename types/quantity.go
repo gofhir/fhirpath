@@ -3,7 +3,6 @@ package types
 import (
 	"errors"
 	"fmt"
-	"math"
 	"math/big"
 	"math/bits"
 	"regexp"
@@ -305,25 +304,21 @@ func (q Quantity) Equivalent(other Value) bool {
 		return false
 	}
 	places := significantPlaces(g.coarse.value)
-	if theirs := g.finePlaces(); theirs < places {
+	if theirs := g.convertedPlaces(); theirs < places {
 		places = theirs
 	}
 	return g.coarse.value.Round(places).Equal(g.convertedAt(places))
 }
 
 // granularity is two quantities expressed in the less granular unit: the
-// coarse one as it is, the fine one converted, and how much of the coarse unit
-// one of the fine unit is.
+// coarse one as it is, and the fine one converted.
 type granularity struct {
-	coarse, fine Quantity
-	converted    decimal.Decimal
+	coarse    Quantity
+	converted decimal.Decimal
 	// exact es el cociente del que se escribió converted, ninguno donde converted
 	// es el valor mismo: ~ lo redondea una vez, y nunca un valor que la conversión
 	// ya redondeó (plan 042, D3)
 	exact exactQuotient
-	// fineStep is how much of the coarse unit one of the fine unit is, or zero
-	// on a scale with no step
-	fineStep decimal.Decimal
 }
 
 // convertedAt es el valor convertido redondeado a los lugares, una sola vez: la
@@ -338,22 +333,50 @@ func (g granularity) convertedAt(places int32) decimal.Decimal {
 	return g.exact.numerator.DivRound(g.exact.denominator, places)
 }
 
-// finePlaces returns how many places the fine value carries once converted.
-// Its precision is what it was written with, in its own unit: 200 'cm' is
-// given to the centimeter, so in meters to two places, though it converts to
-// 2 'm'. Where no step is known, the converted value's own places stand in.
-func (g granularity) finePlaces() int32 {
-	if g.fineStep.IsZero() {
-		return significantPlaces(g.converted)
+// convertedPlaces son los lugares que el valor convertido tiene como Decimal,
+// sin ceros finales (FHIRPath 3.0.0, Equivalence): los de su valor exacto, así
+// que 200 'cm' es 2 'm', sin lugares, y 4040 'mg' es 4.04 'g', con dos. Un
+// cociente que termina conserva todos sus lugares, sin tope; uno que no termina
+// tiene 34, la política de una conversión que se repite (plan 042, D2). Plan 043,
+// E1. Donde no hay cociente exacto el valor convertido es el valor mismo.
+//
+// La conversión escribe el valor exacto donde termina y cabe en un Decimal: si
+// multiplicado por el divisor da el numerador, es el cociente y sus lugares son
+// los suyos. Si no, el valor escrito no es el cociente (se repite, o termina más
+// allá de lo que cabe, o por debajo del menor decimal) y la respuesta sale del
+// divisor reducido, no del valor escrito.
+func (g granularity) convertedPlaces() int32 {
+	places := significantPlaces(g.converted)
+	if g.exact.denominator.IsZero() || g.converted.Mul(g.exact.denominator).Equal(g.exact.numerator) {
+		return places
 	}
-	// One unit of the fine value's last place, 10^-p, is 10^-p * step in the
-	// coarse unit; its first significant digit is the last place there
-	step := g.fineStep.Abs()
-	digits := step.NumDigits()
-	if digits > math.MaxInt32 {
-		return significantPlaces(g.converted)
+	return exactPlaces(g.exact)
+}
+
+// exactPlaces cuenta los lugares de un cociente por su fracción reducida: si el
+// divisor solo se divide por 2 y por 5 termina, y tiene los lugares que big.Rat
+// da sin recorrer el divisor de uno en uno (un divisor de miles de bits costaba
+// cientos de MB); si no, se repite y tiene decimals.RepeatingPlaces. Un cociente
+// que termina no tiene más lugares que los que cabe contar: DecimalDigits, que
+// ninguna precisión de la otra cantidad iguala.
+func exactPlaces(q exactQuotient) int32 {
+	ratio := new(big.Rat).Quo(decimalAsRat(q.numerator), decimalAsRat(q.denominator))
+	places, terminates := ratio.FloatPrec()
+	if !terminates {
+		return decimals.RepeatingPlaces
 	}
-	return significantPlaces(g.fine.value) - int32(digits) - step.Exponent() + 1 //nolint:gosec // digits is bounded just above
+	return int32(min(places, DecimalDigits)) //nolint:gosec // acotado por DecimalDigits
+}
+
+// decimalAsRat es un decimal como racional.
+func decimalAsRat(d decimal.Decimal) *big.Rat {
+	r := new(big.Rat).SetInt(d.Coefficient())
+	exponent := int64(d.Exponent())
+	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(max(exponent, -exponent)), nil)
+	if exponent >= 0 {
+		return r.Mul(r, new(big.Rat).SetInt(power))
+	}
+	return r.Quo(r, new(big.Rat).SetInt(power))
 }
 
 // inLessGranular expresses two quantities in the less granular of their units.
@@ -364,9 +387,8 @@ func (g granularity) finePlaces() int32 {
 // of it is measured as the difference two points convert to, since a point is
 // not a step: 1 '[degF]' is 255.9 'K', a degree of it 5/9 of a kelvin.
 func inLessGranular(q, o Quantity) (granularity, bool) {
-	one := decimal.NewFromInt(1)
 	if q.unit == o.unit {
-		return granularity{coarse: q, fine: o, converted: o.value, fineStep: one}, true
+		return granularity{coarse: q, converted: o.value}, true
 	}
 	if q.unit == "" || o.unit == "" ||
 		isCalendarUnit(q.unit) && isCalendarUnit(o.unit) {
@@ -387,11 +409,10 @@ func inLessGranular(q, o Quantity) (granularity, bool) {
 	}
 	if factor.Cmp(big.NewRat(1, 1)) > 0 {
 		converted, rational, convertErr := ucum.Unscale(q.value, factor)
-		step := stepOf(new(big.Rat).Inv(factor))
-		return granularity{coarse: o, fine: q, converted: converted, exact: quotientOf(rational), fineStep: step}, belowOnly(convertErr)
+		return granularity{coarse: o, converted: converted, exact: quotientOf(rational)}, belowOnly(convertErr)
 	}
 	converted, rational, convertErr := ucum.Scale(o.value, factor)
-	return granularity{coarse: q, fine: o, converted: converted, exact: quotientOf(rational), fineStep: stepOf(factor)}, belowOnly(convertErr)
+	return granularity{coarse: q, converted: converted, exact: quotientOf(rational)}, belowOnly(convertErr)
 }
 
 // inLessGranularByPoints is inLessGranular for units on a scale with an
@@ -404,7 +425,7 @@ func inLessGranularByPoints(q, o Quantity) (granularity, bool) {
 	// signo. Una pareja sin forma racional no llega aquí (Equivalent la descarta
 	// antes)
 	if ucum.SameScale(convertibleUnit(o.unit), convertibleUnit(q.unit)) {
-		return granularity{coarse: q, fine: o, converted: o.value}, true
+		return granularity{coarse: q, converted: o.value}, true
 	}
 	stepRat, err := ucum.Step(convertibleUnit(o.unit), convertibleUnit(q.unit))
 	if err != nil {
@@ -418,11 +439,10 @@ func inLessGranularByPoints(q, o Quantity) (granularity, bool) {
 func inUnitOfStep(q, o Quantity, step decimal.Decimal) (granularity, bool) {
 	if step.GreaterThan(decimal.NewFromInt(1)) {
 		converted, exact, err := q.convertIn(o)
-		inverse := inverseOrder(step)
-		return granularity{coarse: o, fine: q, converted: converted, exact: exact, fineStep: inverse}, belowOnly(err)
+		return granularity{coarse: o, converted: converted, exact: exact}, belowOnly(err)
 	}
 	converted, exact, err := o.convertIn(q)
-	return granularity{coarse: q, fine: o, converted: converted, exact: exact, fineStep: step}, belowOnly(err)
+	return granularity{coarse: q, converted: converted, exact: exact}, belowOnly(err)
 }
 
 // matchingUCUMUnit returns the UCUM unit a calendar duration matches: its
@@ -1282,9 +1302,8 @@ func unitStep(from, to string) (decimal.Decimal, error) {
 	return Quantity{value: decimal.NewFromInt(1), unit: from}.valueIn(Quantity{unit: to})
 }
 
-// stepOf es lo que vale una unidad fina en la gruesa, para dar la posición de su
-// primer dígito, que es lo único que finePlaces usa. Un paso que el decimal no
-// escribe, por debajo de 10^-1000 o redondeado a cero en 34 lugares, no es un
+// stepOf es lo que vale una unidad fina en la gruesa, para ordenar las dos
+// unidades. Un paso que el decimal no escribe, por debajo de 10^-1000 o redondeado a cero en 34 lugares, no es un
 // paso desconocido: su orden sale del racional (revisión de código 2, hallazgo 2).
 func stepOf(r *big.Rat) decimal.Decimal {
 	if step := decimals.FromRatStep(r); !step.IsZero() || r.Sign() == 0 {
@@ -1303,16 +1322,6 @@ func stepOf(r *big.Rat) decimal.Decimal {
 		d--
 	}
 	return decimal.New(1, int32(d)) //nolint:gosec // d lo acota el tamaño de un racional
-}
-
-// inverseOrder es un paso de la posición del primer dígito del inverso de otro:
-// el de 1/step, sin dividir, que a 34 lugares da cero para un paso enorme.
-func inverseOrder(step decimal.Decimal) decimal.Decimal {
-	position := int64(step.Exponent()) + int64(step.NumDigits()) - 1
-	if !step.Equal(decimal.New(1, int32(position))) { //nolint:gosec // la posición cabe en int32 con el exponente
-		position++
-	}
-	return decimal.New(1, int32(-position)) //nolint:gosec // idem
 }
 
 // belowOnly dice si una conversión no falló, o solo desbordó por abajo: ~ redondea

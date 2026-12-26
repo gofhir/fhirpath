@@ -20,9 +20,9 @@ import (
 //     on values rounded to the precision of the least precise operand.
 //     Trailing zeroes are not ignored". Quantity Equivalence aplica lo mismo al
 //     valor de dos cantidades de la misma unidad; entre unidades distintas el
-//     texto no fija en qué unidad se redondea, así que el oráculo solo decide el
-//     par exactamente igual o separado por al menos una unidad de la menos
-//     granular, y deja fuera el resto (como el plan 032).
+//     plan 043 (E1) lo decide: se convierte a la unidad menos granular y se
+//     compara como Decimal, sin ceros finales, así que el oráculo decide todo
+//     par (antes dejaba fuera el resto, como el plan 032).
 //   - La equivalencia es simétrica por definición, así que el orden no la cambia.
 //
 // El oráculo de abajo es código propio del test: clasifica cada valor y aplica
@@ -110,53 +110,49 @@ func nqeRound(x *big.Rat, n int) *big.Rat {
 	return new(big.Rat).Quo(new(big.Rat).SetInt(floor), scale)
 }
 
-// nqeEquivalent es el oráculo para dos valores sueltos; decided es falso para un
-// par que el texto no decide (unidades distintas, valores distintos y a menos de
-// una unidad de la menos granular).
-func nqeEquivalent(a, b nqeValue) (equivalent, decided bool) {
+// nqeEquivalent es el oráculo para dos valores sueltos.
+func nqeEquivalent(a, b nqeValue) bool {
 	quantityLike := func(v nqeValue) bool { return v.kind == nqeQuantity || v.kind == nqeNumber }
 	if !quantityLike(a) || !quantityLike(b) {
 		// Un objeto que no es cantidad solo equivale a otro escrito igual; contra
 		// un número es falso en los dos órdenes (CONFORMANCE.md: se compara como
 		// el objeto que es)
-		return a.kind == b.kind && a.json == b.json, true
+		return a.kind == b.kind && a.json == b.json
 	}
 	// Quantity Equivalence: un número es una cantidad de unidad '1'
 	if a.dim != b.dim {
-		return false, true
+		return false
 	}
 	if a.unit == b.unit {
 		// Decimal: "rounded to the precision of the least precise operand"
 		places := min(a.places, b.places)
 		// "Trailing zeroes after the decimal are ignored in determining
 		// precision": los valores escritos, en su propia unidad
-		return nqeRound(a.own, places).Cmp(nqeRound(b.own, places)) == 0, true
+		return nqeRound(a.own, places).Cmp(nqeRound(b.own, places)) == 0
 	}
 	if a.mag.Cmp(b.mag) == 0 {
-		return true, true
+		return true
 	}
-	coarse := a.step
-	if b.step.Cmp(coarse) > 0 {
-		coarse = b.step
+	// Unidades distintas (plan 043, E1): el otro valor se expresa en la unidad
+	// menos granular, la de más tamaño o, a igual tamaño, la del operando
+	// izquierdo; cada precisión es la de su valor en ella, sin ceros finales, y
+	// los dos se redondean una vez
+	coarse, fine := a, b
+	if b.step.Cmp(a.step) > 0 {
+		coarse, fine = b, a
 	}
-	diff := new(big.Rat).Sub(a.mag, b.mag)
-	return false, new(big.Rat).Abs(diff).Cmp(coarse) >= 0
+	converted := new(big.Rat).Mul(fine.own, new(big.Rat).Quo(fine.step, coarse.step))
+	places := min(coarse.places, qeExactPlaces(converted))
+	return nqeRound(coarse.own, places).Cmp(nqeRound(converted, places)) == 0
 }
 
 // nqeCollectionEquivalent compara dos colecciones: mismo largo y un
 // emparejamiento uno a uno, en cualquier orden ("~ ... in any order"). Un hijo
 // único es una colección de uno, y contra un ítem de un arreglo es equivalente
-// (plan 034 §1, fila 2). decided es falso si algún par de ítems es indecidible.
-func nqeCollectionEquivalent(l, r []nqeValue) (equivalent, decided bool) {
-	for _, x := range l {
-		for _, y := range r {
-			if _, ok := nqeEquivalent(x, y); !ok {
-				return false, false
-			}
-		}
-	}
+// (plan 034 §1, fila 2).
+func nqeCollectionEquivalent(l, r []nqeValue) bool {
 	if len(l) != len(r) {
-		return false, true
+		return false
 	}
 	used := make([]bool, len(r))
 	var match func(i int) bool
@@ -165,7 +161,7 @@ func nqeCollectionEquivalent(l, r []nqeValue) (equivalent, decided bool) {
 			return true
 		}
 		for j := range r {
-			if eq, _ := nqeEquivalent(l[i], r[j]); !used[j] && eq {
+			if !used[j] && nqeEquivalent(l[i], r[j]) {
 				used[j] = true
 				if match(i + 1) {
 					return true
@@ -175,7 +171,7 @@ func nqeCollectionEquivalent(l, r []nqeValue) (equivalent, decided bool) {
 		}
 		return false
 	}
-	return match(0), true
+	return match(0)
 }
 
 // nqePosition escribe un valor en una posición: hijo único, arreglo de uno, o
@@ -207,11 +203,7 @@ func TestNestedQuantityEquivalenceWithoutAModel(t *testing.T) {
 			t.Run(lp.name+" against "+rp.name, func(t *testing.T) {
 				for _, l := range nqeValues {
 					for _, r := range nqeValues {
-						equivalent, decided := nqeCollectionEquivalent(lp.items(l), rp.items(r))
-						if !decided {
-							continue // el texto no lo decide: ver el encabezado
-						}
-						want := boolWant(equivalent)
+						want := boolWant(nqeCollectionEquivalent(lp.items(l), rp.items(r)))
 						resource := nqeResource(lp.write(l), rp.write(r))
 						for _, expr := range []string{"x ~ y", "y ~ x"} {
 							// x ~ y es l contra r; y ~ x es r contra l, y la
@@ -270,11 +262,7 @@ func TestNestedQuantityEquivalenceIsSymmetric(t *testing.T) {
 					if err1 != nil || err2 != nil {
 						t.Fatalf("errors: %v, %v", err1, err2)
 					}
-					equivalent, decided := nqeEquivalent(l, r)
-					want := boolWant(equivalent)
-					if !decided {
-						want = forward
-					}
+					want := boolWant(nqeEquivalent(l, r))
 					if forward != backward || forward != want {
 						t.Errorf("%s against %s: forward %s, backward %s, want %s", l.name, r.name, forward, backward, want)
 					}
@@ -473,23 +461,43 @@ func TestNestedQuantityEquivalenceWithAModel(t *testing.T) {
 	}
 }
 
-// TestNestedQuantityEquivalenceFollowsTheTopLevel es una relación metamórfica,
-// no un valor esperado sacado de correr el código: el plan 034 promete la misma
+// TestNestedQuantityEquivalenceFollowsTheTopLevel: el plan 034 promete la misma
 // respuesta en cada posición, así que un par de cantidades de unidades
-// distintas, anidado como hijo único o como ítem de un arreglo, debe dar lo que
-// da `~` entre los mismos literales, en el mismo orden. Cubre los pares entre
-// unidades que el oráculo deja fuera.
+// distintas, anidado como hijo único o como ítem de un arreglo, da lo que da `~`
+// entre los mismos literales, en el mismo orden. Esa relación metamórfica es una
+// revisión de simetría y de ruta; no fija ningún valor. Cada par lleva además su
+// respuesta propia, escrita a mano con la regla E1 del plan 043 (se convierte a
+// la unidad menos granular; la precisión de cada valor, sin ceros finales, es la
+// de su valor ahí; se redondean los dos una vez), y se exige igual en el nivel
+// superior y anidada (plan 043, F2). Un par que cambia: 1.1 g ~ 1000 mg.
 func TestNestedQuantityEquivalenceFollowsTheTopLevel(t *testing.T) {
-	pairs := [][4]string{
-		{"1", "g", "1000", "mg"}, {"4", "g", "4040", "mg"}, {"1.1", "g", "1000", "mg"},
-		{"1", "g", "1400", "mg"}, {"2", "g", "1000", "mg"}, {"1", "cm", "10", "mm"},
+	pairs := []struct {
+		why            string
+		lv, lu, rv, ru string
+		want           bool
+	}{
+		{"g; 1 (0), 1000 mg = 1 g (0); 0 places; 1 vs 1", "1", "g", "1000", "mg", true},
+		{"g; 4 (0), 4040 mg = 4.04 g (2); 0 places; 4 vs 4", "4", "g", "4040", "mg", true},
+		{"g; 1.1 (1), 1000 mg = 1 g (0); 0 places; 1 vs 1 (was false: 1000 mg was given to the milligram)", "1.1", "g", "1000", "mg", true},
+		{"g; 1 (0), 1400 mg = 1.4 g (1); 0 places; 1 vs 1", "1", "g", "1400", "mg", true},
+		{"g; 2 (0), 1000 mg = 1 g (0); 0 places; 2 vs 1", "2", "g", "1000", "mg", false},
+		{"cm; 1 (0), 10 mm = 1 cm (0); 0 places; 1 vs 1", "1", "cm", "10", "mm", true},
+		{"m; 2.4 (1), 200 cm = 2 m (0); 0 places; 2 vs 2 (was false)", "2.4", "m", "200", "cm", true},
+		{"m; 2.6 (1), 200 cm = 2 m (0); 0 places; 3 vs 2", "2.6", "m", "200", "cm", false},
+		{"kg; 1.501 (3), 1500 g = 1.5 kg (1); 1 place; 1.5 vs 1.5 (was false)", "1.501", "kg", "1500", "g", true},
+		{"g; 4.041 (3), 4040 mg = 4.04 g (2); 2 places; 4.04 vs 4.04 (was false)", "4.041", "g", "4040", "mg", true},
+		{"g; 1.1 (1), 1001 mg = 1.001 g (3); 1 place; 1.1 vs 1.0", "1.1", "g", "1001", "mg", false},
+		{"g; 4 (0), 4600 mg = 4.6 g (1); 0 places; 4 vs 5", "4", "g", "4600", "mg", false},
+		{"g; 1.0 = 1 (0), 1400 mg = 1.4 g (1); 0 places; 1 vs 1", "1.0", "g", "1400", "mg", true},
 	}
 	object := func(v, u string) string {
 		return fmt.Sprintf(`{"value":%s,"unit":%q,"system":%q,"code":%q}`, v, u, nqeUCUM, u)
 	}
 	for _, pair := range pairs {
+		// la respuesta es simétrica por definición en cada par de la tabla (las
+		// unidades no empatan): el mismo esperado en los dos órdenes
 		for _, forward := range []bool{true, false} {
-			lv, lu, rv, ru := pair[0], pair[1], pair[2], pair[3]
+			lv, lu, rv, ru := pair.lv, pair.lu, pair.rv, pair.ru
 			if !forward {
 				lv, lu, rv, ru = rv, ru, lv, lu
 			}
@@ -497,11 +505,17 @@ func TestNestedQuantityEquivalenceFollowsTheTopLevel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if top != boolWant(pair.want) {
+				t.Errorf("%s %s ~ %s %s at the top level = %s, want %v (%s)", lv, lu, rv, ru, top, pair.want, pair.why)
+			}
 			for _, position := range nqePositions[:2] {
 				resource := nqeResource(position.write(nqeValue{json: object(lv, lu)}), position.write(nqeValue{json: object(rv, ru)}))
 				got, err := evaluateMembership(nil, resource, "x ~ y")
 				if err != nil {
 					t.Fatal(err)
+				}
+				if got != boolWant(pair.want) {
+					t.Errorf("%s %s ~ %s %s as %s = %s, want %v (%s)", lv, lu, rv, ru, position.name, got, pair.want, pair.why)
 				}
 				if got != top {
 					t.Errorf("%s %s ~ %s %s as %s = %s, the top level says %s", lv, lu, rv, ru, position.name, got, top)
@@ -509,14 +523,12 @@ func TestNestedQuantityEquivalenceFollowsTheTopLevel(t *testing.T) {
 			}
 		}
 	}
-	// Los dos hechos medidos a nivel superior, como valores literales: FHIRPath
-	// 3.0.0 Quantity Equivalence, en la unidad menos granular y a la precisión
-	// del operando menos preciso
+	// Los hechos, como valores literales, con la derivación a mano
 	literals := []luCase{
 		{"4 'g' ~ 4040 'mg'", "[true]", false, "Quantity Equivalence: 4040 mg is 4.04 g, rounded to the precision of 4 g"},
 		{"4040 'mg' ~ 4 'g'", "[true]", false, "Quantity Equivalence: 4040 mg is 4.04 g, rounded to the precision of 4 g"},
-		{"1.1 'g' ~ 1000 'mg'", "[false]", false, "Quantity Equivalence: 1000 mg is 1 g, and 1.1 g at one place is not 1.0"},
-		{"1000 'mg' ~ 1.1 'g'", "[false]", false, "Quantity Equivalence: 1000 mg is 1 g, and 1.1 g at one place is not 1.0"},
+		{"1.1 'g' ~ 1000 'mg'", "[true]", false, "plan 043 E1: 1000 mg is 1 g, no trailing zeroes (0 places); 1.1 g at 0 places is 1"},
+		{"1000 'mg' ~ 1.1 'g'", "[true]", false, "plan 043 E1: 1000 mg is 1 g, no trailing zeroes (0 places); 1.1 g at 0 places is 1"},
 	}
 	for _, c := range literals {
 		got, err := evaluateMembership(nil, `{"resourceType":"Basic"}`, c.expr)

@@ -366,23 +366,31 @@ func TestAConversionWithALargeCoefficientAndAnAffineOne(t *testing.T) {
 	}
 }
 
-// Revisión de código 2, hallazgo 2: el paso de una unidad que el decimal no
-// escribe tiene un orden, el de su primer dígito, que fija la precisión de ~. 0
-// '10*-1000.mm' es cero a la milésima de 10^-1003 m, no a los metros enteros:
-// 0.4 m no se parece a 0, como no se parece a 0 'mm'.
-func TestAStepBelowTheSmallestDecimalStillSetsThePrecision(t *testing.T) {
+// Revisión de código 2, hallazgo 2, y plan 043: el paso de una unidad que el
+// decimal no escribe ordena las dos unidades, pero ya no fija la precisión de ~,
+// que es la del valor exacto convertido (E1). 0 '10*-1000.mm' es 0 m exactamente,
+// sin lugares, así que 0.4 m (1 lugar) se redondea a 0 y equivale: la misma
+// respuesta que 0 'mm', y en los dos órdenes.
+func TestAStepBelowTheSmallestDecimalDoesNotSetThePrecision(t *testing.T) {
 	for _, row := range []struct{ rule, expr, want string }{
-		{"control: 0.4 m is not 0 mm (0 at the unit of mm, 0.4 m is 400 mm)", "(0.4 'm' ~ 0 'mm')", "[Boolean false]"},
-		{"control, the other order", "(0 'mm' ~ 0.4 'm')", "[Boolean false]"},
-		{"control: a step of 10^-1000 m", "(0.4 'm' ~ 0 '10*-1000.m')", "[Boolean false]"},
-		{"a step of 10^-1003 m, the same as the control", "(0.4 'm' ~ 0 '10*-1000.mm')", "[Boolean false]"},
-		{"the other order", "(0 '10*-1000.mm' ~ 0.4 'm')", "[Boolean false]"},
-		// R4b. -273.149 Cel is 0.001 K; 0 of the far finer unit is 0 K, -273.15 Cel. The
-		// step of that unit is 10^-1003 K, so ~ rounds at the 3 places -273.149
-		// carries: -273.149 against -273.15 is false, as with the 'mK' control
-		{"R4b: -273.149 Cel against a far finer kelvin step", "(-273.149 'Cel' ~ 0 '10*-1000.mK')", "[Boolean false]"},
-		{"R4b: the other order", "(0 '10*-1000.mK' ~ -273.149 'Cel')", "[Boolean false]"},
-		{"R4b control: a milikelvin step, 3 places, -273.149 against -273.15", "(-273.149 'Cel' ~ 0 'mK')", "[Boolean false]"},
+		// m; 0.4 (1), 0 de cualquier unidad menor = 0 m (0); 0 lugares; round(0.4) = 0 vs 0
+		{"0.4 m against 0 mm: 0 m has no places, 0 vs round(0.4) = 0", "(0.4 'm' ~ 0 'mm')", "[Boolean true]"},
+		{"the other order", "(0 'mm' ~ 0.4 'm')", "[Boolean true]"},
+		{"a step of 10^-1000 m", "(0.4 'm' ~ 0 '10*-1000.m')", "[Boolean true]"},
+		{"a step of 10^-1003 m, the same as the others", "(0.4 'm' ~ 0 '10*-1000.mm')", "[Boolean true]"},
+		{"the other order", "(0 '10*-1000.mm' ~ 0.4 'm')", "[Boolean true]"},
+		// m; 0.6 (1), 0 m (0); 0 lugares; round(0.6) = 1 vs 0: la precisión no hace
+		// equivalente lo que se redondea a otro entero
+		{"0.6 m rounds to 1, not 0", "(0.6 'm' ~ 0 '10*-1000.mm')", "[Boolean false]"},
+		// R4b. -273.149 Cel; 0 de la unidad mucho más fina es 0 K = -273.15 Cel
+		// exactamente (2 lugares); 2 lugares; round(-273.149, 2) = -273.15 vs -273.15,
+		// en los dos órdenes y con el control de 'mK'
+		{"R4b: -273.149 Cel against a far finer kelvin step", "(-273.149 'Cel' ~ 0 '10*-1000.mK')", "[Boolean true]"},
+		{"R4b: the other order", "(0 '10*-1000.mK' ~ -273.149 'Cel')", "[Boolean true]"},
+		{"R4b control: a millikelvin step, -273.149 rounds to -273.15", "(-273.149 'Cel' ~ 0 'mK')", "[Boolean true]"},
+		{"R4b control, the other order", "(0 'mK' ~ -273.149 'Cel')", "[Boolean true]"},
+		// Cel; -273.1 (1), -273.15 (2); 1 lugar; round(-273.15, 1) = -273.2 (lejos del cero) vs -273.1
+		{"R4b: -273.1 Cel against 0 K, -273.15 Cel rounds away from zero to -273.2", "(-273.1 'Cel' ~ 0 '10*-1000.mK')", "[Boolean false]"},
 		{"R4b: -273.15 Cel is exactly 0 K", "(-273.15 'Cel' ~ 0 '10*-1000.mK')", "[Boolean true]"},
 		{"R4b: the other order", "(0 '10*-1000.mK' ~ -273.15 'Cel')", "[Boolean true]"},
 		{"a step of 10^-1003 m and the equal zero", "(0 'm' ~ 0 '10*-1000.mm')", "[Boolean true]"},
