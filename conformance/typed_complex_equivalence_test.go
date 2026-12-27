@@ -121,12 +121,13 @@ func typedEquivalenceCases(version string) []typedEquivalenceCase {
 		{"the values themselves", mixedFixture, "Patient.identifier[0].assigner.identifier.value ~ Patient.name[0].assigner.identifier.value", "false", "", "navigation types the left as string and reads the right by its shape"},
 		// Ronda 2 del review: una extensión bajo un elemento desconocido se tipa
 		// como en la navegación (fhirpath.js true; Java descarta el elemento al
-		// parsear). Decimales que solo un emparejamiento óptimo aparea: false en
-		// fhirpath.js y Java (batería, decimals.json); main respondía true.
+		// parsear). Decimales que solo un emparejamiento reconsiderado aparea: 1.0
+		// con 1.2 (0 lugares) y 1.1 con 1.1 (plan 045); fhirpath.js y Java
+		// responden false (batería, decimals.json), comparando en orden (#207).
 		{"an extension under an unknown element", mixedExtensionFixture, "Patient.identifier[0] ~ Patient.name[0]", "true", "", "navigation types the extension on both sides; fhirpath.js agrees"},
 		{"an extension under an unknown element, swapped", mixedExtensionFixture, "Patient.name[0] ~ Patient.identifier[0]", "true", "", "the same, swapped"},
-		{"decimal lists a greedy pairing does not match", mixedDecimalsFixture, "Observation.referenceRange[0].low ~ Observation.component[0].low", "false", "", "fhirpath.js and Java answer false"},
-		{"decimal lists a greedy pairing does not match, swapped", mixedDecimalsFixture, "Observation.component[0].low ~ Observation.referenceRange[0].low", "false", "", "the same, swapped"},
+		{"decimal lists only a reconsidered pairing matches", mixedDecimalsFixture, "Observation.referenceRange[0].low ~ Observation.component[0].low", "true", "", "plan 045: 1.0 with 1.2, 1.1 with 1.1"},
+		{"decimal lists only a reconsidered pairing matches, swapped", mixedDecimalsFixture, "Observation.component[0].low ~ Observation.referenceRange[0].low", "true", "", "the same, swapped"},
 
 		// Una ruta que el modelo no conoce: los hijos se leen por su forma
 		// (contrato del plan §2). La clave desconocida es la única diferencia.

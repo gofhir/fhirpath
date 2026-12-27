@@ -6,6 +6,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/gofhir/fhirpath/internal/decimals"
+	"github.com/gofhir/fhirpath/internal/pairing"
 	"github.com/gofhir/fhirpath/types"
 )
 
@@ -742,8 +743,8 @@ func negated(result types.Collection) types.Collection {
 //
 // Unlike equality, equivalence never yields empty: two empty collections are
 // equivalent, and a length mismatch is false. For collections of more than one
-// item the comparison is not order dependent, so each item on the left must have
-// a distinct equivalent partner on the right.
+// item the comparison is not order dependent: the answer is whether the items of
+// both sides can be paired one to one, each pair equivalent.
 func Equivalent(left, right types.Collection) types.Collection {
 	return equivalentIn(nil, left, right)
 }
@@ -761,21 +762,11 @@ func equivalentIn(c *Context, left, right types.Collection) types.Collection {
 		return types.FalseCollection
 	}
 
-	// Order-independent: pair each left item with an unused equivalent right
-	// one
-	used := make([]bool, len(right))
-	for _, item := range left {
-		matched := false
-		for j, candidate := range right {
-			if !used[j] && valuesEquivalentIn(c, item, candidate) {
-				used[j] = true
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			return types.FalseCollection
-		}
+	// Order-independent: pair the items one to one, each pair equivalent
+	if !pairing.Perfect(len(left), nil, func(i, j int) bool {
+		return valuesEquivalentIn(c, left[i], right[j])
+	}) {
+		return types.FalseCollection
 	}
 	return types.TrueCollection
 }

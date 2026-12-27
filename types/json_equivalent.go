@@ -4,6 +4,8 @@ import (
 	"bytes"
 
 	"github.com/buger/jsonparser"
+
+	"github.com/gofhir/fhirpath/internal/pairing"
 )
 
 // equivalentJSON reports whether two JSON objects are equivalent: "For complex
@@ -98,9 +100,9 @@ func everyName(left, right *jsonObject, equivalent bool) bool {
 	return true
 }
 
-// equivalentNamed compares the child a name stands for on each side: each
-// item, a value with the element at its position, pairs with an unused
-// equivalent item on the other side, in any order, as ~ between collections
+// equivalentNamed compares the child a name stands for on each side: the
+// items, each a value with the element at its position, pair one to one with
+// equivalent items on the other side, in any order, as ~ between collections
 // pairs. An extension on the second given is not one on the first.
 func equivalentNamed(left, right *jsonObject, name []byte) bool {
 	lv, lok, le, leok := left.namedChildren(name)
@@ -112,40 +114,17 @@ func equivalentNamed(left, right *jsonObject, name []byte) bool {
 	return len(l) == len(r) && pairItems(l, r)
 }
 
-// pairItems reports whether each item on the left pairs with an unused
-// equivalent one on the right.
+// pairItems reports whether the items on the left pair one to one with
+// equivalent ones on the right, two lists of one length.
 func pairItems(l, r []pairedItem) bool {
-	// Items written alike pair first, as pairInAnyOrder pairs values: with
-	// decimals, whose equivalence is not transitive, pairing greedily from
-	// the first would miss what pairing the values alone finds
-	used := make([]bool, len(r))
-	paired := make([]bool, len(l))
-	for i, item := range l {
-		for j, candidate := range r {
-			if !used[j] && optionalAlike(item.value, candidate.value) &&
-				optionalAlike(item.element, candidate.element) {
-				used[j], paired[i] = true, true
-				break
-			}
-		}
+	// Items written alike pair first, which reads nothing; the pair is undone
+	// where another pairing needs it
+	alike := func(i, j int) bool {
+		return optionalAlike(l[i].value, r[j].value) && optionalAlike(l[i].element, r[j].element)
 	}
-	for i, item := range l {
-		if paired[i] {
-			continue
-		}
-		matched := false
-		for j, candidate := range r {
-			if !used[j] && equivalentOptional(item.value, candidate.value) &&
-				equivalentOptional(item.element, candidate.element) {
-				used[j], matched = true, true
-				break
-			}
-		}
-		if !matched {
-			return false
-		}
-	}
-	return true
+	return pairing.Perfect(len(l), alike, func(i, j int) bool {
+		return equivalentOptional(l[i].value, r[j].value) && equivalentOptional(l[i].element, r[j].element)
+	})
 }
 
 // optionalAlike reports two values written alike, either of which may be
@@ -356,45 +335,24 @@ func equivalentChildren(left, right jsonChild) bool {
 	return ok && len(l) == len(r) && pairInAnyOrder(l, r)
 }
 
-// pairInAnyOrder reports whether each value on the left pairs with an unused
-// equivalent one on the right, taking the first that is, as ~ between
-// collections does. Values written alike pair first, which reads nothing, so
-// repeats in another order pair unread. Pairing is greedy: where equivalence
-// is not transitive, as between decimals, which round, an order that pairs
-// differently can answer differently.
+// pairInAnyOrder reports whether the values on the left pair one to one with
+// equivalent ones on the right, two lists of one length, as ~ between
+// collections pairs. Values written alike pair first, which reads nothing, so
+// repeats in another order pair unread. Where equivalence is not transitive, as
+// between decimals, which round, such a pair may have to be undone for the rest
+// to pair.
 func pairInAnyOrder(l, r []childValue) bool {
-	used := make([]bool, len(r))
-	paired := make([]bool, len(l))
-	for i, item := range l {
-		for j, candidate := range r {
-			if !used[j] && writtenAlike(item.data, item.dataType, candidate.data, candidate.dataType) {
-				used[j], paired[i] = true, true
-				break
-			}
-		}
+	alike := func(i, j int) bool {
+		return writtenAlike(l[i].data, l[i].dataType, r[j].data, r[j].dataType)
 	}
 	// Objects met again and again are read once each
-	leftObjects := make([]*jsonObject, len(l))
-	rightObjects := make([]*jsonObject, len(r))
-	for i, item := range l {
-		if paired[i] {
-			continue
+	var leftObjects, rightObjects []*jsonObject
+	return pairing.Perfect(len(l), alike, func(i, j int) bool {
+		if leftObjects == nil {
+			leftObjects, rightObjects = make([]*jsonObject, len(l)), make([]*jsonObject, len(r))
 		}
-		matched := false
-		for j, candidate := range r {
-			if used[j] {
-				continue
-			}
-			if itemsEquivalent(item, candidate, leftObjects, rightObjects, i, j) {
-				used[j], matched = true, true
-				break
-			}
-		}
-		if !matched {
-			return false
-		}
-	}
-	return true
+		return itemsEquivalent(l[i], r[j], leftObjects, rightObjects, i, j)
+	})
 }
 
 // itemsEquivalent compara los ítems de las posiciones i y j de dos hijos que
