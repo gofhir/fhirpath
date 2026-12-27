@@ -1,18 +1,19 @@
 # Resume point
 
-- **Active increment:** 045 (FP-48: `~` between collections pairs greedily, so its answer depends on
-  the order of the items), branch `collection-equivalence-matching`. Plan drafted: `docs/plans/045-collection-equivalence-matching.md`
-  (probe `probe045`). Rounds 1–2 resolved (plan §3, §3b; they add FP-49, fixed
-  here, and FP-50, recorded). Round 3 did not converge: F1–F5, none high
-  (plan §3c). The user applied them and approved the plan 2026-12-27 (§4).
-  Implementation done (plan §5, M1-M14 killed); code review round 1: 3 medium, 2 low
-  (plan §6). Round 2: 1 medium in a test, 3 low, fixed (plan §7). Round 3: 2 medium, a test and a record, applied by the
-  user's decision without a fourth round (plan §8). Approved by the user; **in progress: commit, PR, merge.**
+- **Active increment:** 046 (FP-51: `~` between `0 '7'` and `0 '0'` depends on the direction), branch
+  `zero-factor-unit-equivalence`. Cause: a unit
+  worth zero, which UCUM §8 excludes and its grammar admits; gofhir/ucum accepts it, and the user
+  decides there (UC-2). Plan:
+  `docs/plans/046-zero-unit.md`: tests and records only. Approved by the user; **in progress: commit, PR, merge.**
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); gofhir/ucum v4.3.0 to
   v4.6.0, reported by its session 2026-12-27 (needs Go 1.26; some codes and out-of-range values
   become errors; last digits of log and temperature scales move), the user decides when; FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 045 (FP-48, FP-49: `~` pairs the items of collections whatever their order; repeated
+  Quantities compare as single ones) merged 2026-12-27 as f24090b (PR #311). Plan:
+  `docs/plans/045-collection-equivalence-matching.md` (plan and code review: three rounds each, each
+  third closed by the user). FP-50, FP-51 recorded.
 - **Merged:** 044 (FP-47: `~` between quantities whose units do not convert, decided: kept false)
   merged 2026-12-27 as 97fe924 (PR #297). Plan:
   `docs/plans/044-incommensurable-quantity-equivalence.md` (tests and records only).
