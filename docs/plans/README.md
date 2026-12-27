@@ -1,15 +1,22 @@
 # Resume point
 
-- **Active increment:** 046 (FP-51: `~` between `0 '7'` and `0 '0'` depends on the direction), branch
-  `zero-factor-unit-equivalence`. Cause: a unit
-  worth zero, which UCUM §8 excludes and its grammar admits; gofhir/ucum accepts it, and the user
-  decides there (UC-2). Plan:
-  `docs/plans/046-zero-unit.md`: tests and records only. Approved by the user; **in progress: commit, PR, merge.**
+- **Active increment:** 047 (FP-19: DateTimes of mixed precision written at different offsets),
+  branch `mixed-precision-offset-comparison`. Plan: `docs/plans/047-mixed-precision-offsets.md`.
+  Round 1: 3 high,
+  3 medium, all applied. Round 2: 2 high, 3 medium,
+  applied. Round 3 did not converge: 3 medium, 2 low, all
+  on the plan's text and tests, none on the rule (plan §5). Approved by the user with the five applied.
+  Implemented, mutants dead, battery as
+  written. Round 1: no production defect, 4 medium (tests),
+  applied. Round 2 converged (5 low, applied).
+  Approved by the user; **in progress: commit, PR, merge.**
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); gofhir/ucum v4.3.0 to
   v4.6.0, reported by its session 2026-12-27 (needs Go 1.26; some codes and out-of-range values
   become errors; last digits of log and temperature scales move), the user decides when; FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 046 (FP-51: a unit worth zero, a known loss that waits for gofhir/ucum, UC-2) merged
+  2026-12-27 as faf0e25 (PR #312). Plan: `docs/plans/046-zero-unit.md` (tests and records only).
 - **Merged:** 045 (FP-48, FP-49: `~` pairs the items of collections whatever their order; repeated
   Quantities compare as single ones) merged 2026-12-27 as f24090b (PR #311). Plan:
   `docs/plans/045-collection-equivalence-matching.md` (plan and code review: three rounds each, each

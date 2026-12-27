@@ -42,9 +42,8 @@ var oracleCases = []oracleCase{
 	{"D5", at("2012"), own("2013-01-01T02:00:00.000Z"), "="},
 	{"D6", at("2012-01-01"), at("2012-01-01"), "="},
 	{"D7", at("2012-01-01"), at("2012-01-01T10:00:00.000"), "="},
-	// D8 is the FHIRPath-reachable row at the hour with written offsets, which
-	// this engine answers as FP-19 (start instants) and the references as null.
-	// It is checked apart, in TestOracleHourPrecisionAcrossOffsetsIsFP19.
+	// D8 no usa el huso por defecto: la hora 10 a +05:30 contra un minuto dentro.
+	{"D8", own("2020-01-01T10+05:30"), own("2020-01-01T04:45Z"), "<"},
 	{"D9", own("2020-01-01T10:00+05:30"), own("2020-01-01T04:45Z"), "<"},
 	{"D10", own("2020-01-01T10:00+05:30"), own("2020-01-01T05:15Z"), "="},
 	// ToDateTime(@2012-01-01) is the day as a DateTime, placed.
@@ -178,28 +177,5 @@ func TestOracleCQLComparisonsAtFourEvaluationOffsets(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// D8, @2020-01-01T10+05:30 < @2020-01-01T04:45Z, involves no default and no
-// value coarser than the hour: it is the row where the references answer null
-// (the first value is the hour 10 at +05:30, 04:30Z to 05:30Z, and 04:45Z falls
-// within it) and this engine, which compares values at different offsets as the
-// instants they start at, answers true. That divergence is FP-19 and is out of
-// this increment's scope, so this pins what the engine says today and that the
-// references still say null; it must change together with FP-19.
-func TestOracleHourPrecisionAcrossOffsetsIsFP19(t *testing.T) {
-	for _, run := range oracleRuns {
-		t.Run(run.suffix, func(t *testing.T) {
-			for _, file := range []string{"java" + run.suffix + ".json", "js" + run.suffix + ".json"} {
-				if got := oracleAnswer(t, file, "D8"); got != "unknown" {
-					t.Fatalf("%s: the reference now answers %s", file, got)
-				}
-			}
-			left, right := own("2020-01-01T10+05:30").build(t, run.offset), own("2020-01-01T04:45Z").build(t, run.offset)
-			if got := goAnswer(t, "<", left, right); got != "true" {
-				t.Errorf("got %s; FP-19 says this engine answers true until it is settled", got)
-			}
-		})
 	}
 }

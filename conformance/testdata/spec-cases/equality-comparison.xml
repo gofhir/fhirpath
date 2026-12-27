@@ -113,7 +113,7 @@
     <test name="REQ-EQUALITYCOMPARISON-007-e"><expression>@2012-01-01T10:30:31.10 = @2012-01-01T10:30:31.1</expression><output type="boolean">true</output></test>
   </group>
 
-  <group name="REQ-EQUALITYCOMPARISON-008" description="= over two DateTimes that both carry an offset compares the instants, and +00:00, -00:00 and Z are the same offset">
+  <group name="REQ-EQUALITYCOMPARISON-008" description="= over two DateTimes of one precision that both carry an offset compares the instants, and +00:00, -00:00 and Z are the same offset">
     <source spec="fhirpath-2.0.0" section="= (Equals)" strength="DEFINITION">`DateTime`: must be exactly the same, respecting the timezone offset (though +00:00 = -00:00 = Z)</source>
     <source spec="fhirpath-3.0.0" section="= (Equals)" strength="DEFINITION">`DateTime`: must be exactly the same, respecting the timezone offset (though +00:00 = -00:00 = Z)</source>
     <source spec="fhirpath-2.0.0" section="Date/Time Equality" strength="DEFINITION">To support comparison of DateTime values, either both values have no timezone offset specified, or both values are converted to a common timezone offset.</source>
@@ -543,7 +543,7 @@
     <test name="REQ-EQUALITYCOMPARISON-032-k"><expression>@T10:30:00.5 &lt;= @T10:30:00</expression><output type="boolean">false</output></test>
   </group>
 
-  <group name="REQ-EQUALITYCOMPARISON-033" description="Comparison operators over two DateTimes that both carry an offset compare the instants they denote">
+  <group name="REQ-EQUALITYCOMPARISON-033" description="Comparison operators over two DateTimes of one precision that both carry an offset compare the instants they denote">
     <source spec="fhirpath-2.0.0" section="Comparison" strength="DEFINITION">See the &lt;&lt;equals, Equals&gt;&gt; operator for discussion on respecting timezone offsets in comparison operations.</source>
     <source spec="fhirpath-2.0.0" section="Date/Time Equality" strength="DEFINITION">To support comparison of DateTime values, either both values have no timezone offset specified, or both values are converted to a common timezone offset.</source>
     <source spec="fhirpath-2.0.0" section="Date/Time Equality" strength="EXAMPLE">@2017-11-05T01:30:00.0-04:00 &gt; @2017-11-05T01:15:00.0-05:00 // false</source>

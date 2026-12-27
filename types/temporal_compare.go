@@ -43,9 +43,10 @@ var ErrOffsetMismatch = errors.New("one temporal value specifies a timezone offs
 // ErrSpansOverlap reported that two temporal values written at different
 // offsets named spans of time that overlap without being the same.
 //
-// Deprecated: no comparison returns it since two values at different offsets
-// are compared as instants, as fhirpath.js and the HL7 validator compare them;
-// see compareTemporal. It is kept so that code naming it still compiles.
+// Deprecated: no comparison returns it. Spans that overlap at one precision
+// are ordered by their starts, or reported as ErrOffsetMismatch where coarser
+// than the hour; at two precisions the finer value is read at the coarser
+// one's offset. See compareTemporal. It is kept so that code naming it still compiles.
 var ErrSpansOverlap = errors.New("temporal values at different offsets name overlapping spans of time")
 
 // IsUnknownTemporalComparison reports whether err means a comparison of two
@@ -118,18 +119,22 @@ func compareTemporal(left, right temporalValue) (int, error) {
 		return order, err
 	}
 
-	// "Both values are converted to a common timezone offset." Two at different
-	// offsets are compared as the instants they start at, as fhirpath.js and
-	// the HL7 validator compare them: @2020-01-01T10+05:30 is 04:30 at UTC,
-	// after @2020-01-01T04Z and @2020-01-01T04:29Z, before @2020-01-01T05Z, and
-	// equal to @2020-01-01T11+06:30. The same instant at different precisions
-	// is unknown, as for two values at one offset: @2020-01-01T10+05:30 =
-	// @2020-01-01T04:30Z is empty.
+	// "Both values are converted to a common timezone offset. The timezone offset
+	// to use is an implementation decision." A la misma precisión, dos husos
+	// distintos se comparan como los instantes en que empiezan, igual que
+	// fhirpath.js y el validador HL7: @2020-01-01T10+05:30 > @2020-01-01T04Z.
+	// A distinta precisión, el más preciso se lleva al huso del otro y se
+	// recorren juntos: 04:45Z es 10:15 a +05:30, dentro de la hora
+	// @2020-01-01T10+05:30, así que no hay respuesta.
 	if left.hasOffset && right.hasOffset && left.offset != right.offset {
-		if order := left.start().Compare(right.start()); order != 0 || left.unit == right.unit {
-			return order, nil
+		switch {
+		case left.unit == right.unit:
+			return left.start().Compare(right.start()), nil
+		case left.unit < right.unit:
+			right = right.at(left.offset)
+		default:
+			left = left.at(right.offset)
 		}
-		return 0, ErrPrecisionMismatch
 	}
 
 	// "To support comparison of DateTime values, either both values have no
