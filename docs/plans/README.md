@@ -1,10 +1,17 @@
 # Resume point
 
-- **Active increment:** 043 (FP-45: the precision of `~` between Quantities, under "the text decides"),
-  branch `quantity-equivalence-precision`. Plan drafted: `docs/plans/043-quantity-equivalence-precision.md` (probe `probe043`, 30 expressions, R4+R5, 10 min). Rounds 1–2 resolved (plan §3, §3b). Round 3 did not converge (F1–F2, plan §3c); the user applied them without a fourth round and approved the plan 2026-12-26 (§4). Implementation done (plan §5, M1–M7 killed); Code review round 1: 2 high (exact quotient capped at 34; termination judged from the rendered value), 2 medium, lows. Fixes done (plan §6, M1–M11 killed). Code review round 2: 1 high (exactPlaces cost on large denominators), 2 medium (model-backed nested direction; rendered-zero shortcut). Fixes done (plan §7, M1–M15 killed). Code review round 3: one medium in a test (wall-clock bound), applied without a fourth round (plan §8). Approved by the user 2026-12-26; **in progress: commit, PR, merge.**
+- **Active increment:** 044 (FP-47, `~` between quantities whose units do not convert: decided,
+  kept false, by the user 2026-12-26), branch `quantity-equivalence-incommensurable`. Plan:
+  `docs/plans/044-incommensurable-quantity-equivalence.md`. Tests and records only, no production
+  code. Approved by the user; **in progress: commit, PR, merge.** Next proposed: FP-48
+  (greedy pairing of nested collections).
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 043 (FP-45: `~` between quantities compares Decimals once converted to the less
+  granular unit, trailing zeros ignored) merged 2026-12-26 as db43c17 (PR #296). Plan:
+  `docs/plans/043-quantity-equivalence-precision.md` (plan and code review: three rounds each, each
+  third closed by the user). FP-47, FP-48, JAVA-30 to JAVA-32 recorded.
 - **Merged:** 042 (FP-42: calendar and UCUM conversions exact where they end, 34 places when repeating;
   `~` rounds once) merged 2026-12-26 as aacf202 (PR #295). Plan: `docs/plans/042-exact-calendar-conversion.md`
   (plan and code review: three rounds each, each third closed by the user). FP-43 to FP-46 recorded.
