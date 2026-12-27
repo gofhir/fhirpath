@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/buger/jsonparser"
+
+	"github.com/gofhir/fhirpath/internal/pairing"
 )
 
 // EquivalentIn compares two objects as ~ does when a model types them: each
@@ -396,60 +398,31 @@ func numberReads(data []byte) bool {
 	return err == nil
 }
 
-// pairValues reports whether each value on the left pairs with an unused
-// equivalent one on the right, as pairInAnyOrder pairs them. Values written
+// pairValues reports whether the values on the left pair one to one with
+// equivalent ones on the right, as pairInAnyOrder pairs them. Values written
 // alike pair first, unread, where both sides are typed alike; any other pair
-// is read typed.
+// is read typed. A repeated object is compared as the same object is as a
+// single child, a Quantity as a Quantity.
 func (p *typedPair) pairValues(l, r []childValue, lt, rt fieldTyping, same bool) bool {
-	used := make([]bool, len(r))
-	paired := make([]bool, len(l))
+	var alike func(i, j int) bool
 	if same || lt.equalTo(rt) {
-		pairAlike(l, r, used, paired)
+		alike = func(i, j int) bool {
+			return writtenAlike(l[i].data, l[i].dataType, r[j].data, r[j].dataType)
+		}
 	}
 	// Objects met again and again are read once each
 	var leftSides, rightSides []sideSlot
-	for i, item := range l {
-		if paired[i] {
-			continue
+	return pairing.Perfect(len(l), alike, func(i, j int) bool {
+		lv := typedVal{data: l[i].data, dt: l[i].dataType, typing: lt}
+		rv := typedVal{data: r[j].data, dt: r[j].dataType, typing: rt}
+		if lv.dt != jsonparser.Object || rv.dt != jsonparser.Object {
+			return p.valuesEq(&lv, &rv)
 		}
 		if leftSides == nil {
 			leftSides, rightSides = make([]sideSlot, len(l)), make([]sideSlot, len(r))
 		}
-		matched := false
-		for j, candidate := range r {
-			if used[j] {
-				continue
-			}
-			lv := typedVal{data: item.data, dt: item.dataType, typing: lt}
-			rv := typedVal{data: candidate.data, dt: candidate.dataType, typing: rt}
-			var equivalent bool
-			if lv.dt == jsonparser.Object && rv.dt == jsonparser.Object {
-				equivalent = p.objectsEq(&lv, &rv, &leftSides[i], &rightSides[j], false)
-			} else {
-				equivalent = p.valuesEq(&lv, &rv)
-			}
-			if equivalent {
-				used[j], matched = true, true
-				break
-			}
-		}
-		if !matched {
-			return false
-		}
-	}
-	return true
-}
-
-// pairAlike pairs the values written alike, unread.
-func pairAlike(l, r []childValue, used, paired []bool) {
-	for i, item := range l {
-		for j, candidate := range r {
-			if !used[j] && writtenAlike(item.data, item.dataType, candidate.data, candidate.dataType) {
-				used[j], paired[i] = true, true
-				break
-			}
-		}
-	}
+		return p.objectsEq(&lv, &rv, &leftSides[i], &rightSides[j])
+	})
 }
 
 // typedItem is a primitive's value and the element beside it at one position,
@@ -519,37 +492,16 @@ func elementTypeOf(value *typedVal, typing fieldTyping) string {
 	return name
 }
 
-// pairItems reports whether each item on the left pairs with an unused
-// equivalent one on the right, as pairItems pairs them.
+// pairItems reports whether the items on the left pair one to one with
+// equivalent ones on the right, as pairItems pairs them.
 func (p *typedPair) pairItems(l, r []typedItem, lt, rt fieldTyping, same bool) bool {
-	used := make([]bool, len(r))
-	paired := make([]bool, len(l))
+	var alike func(i, j int) bool
 	if same || lt.equalTo(rt) {
-		for i := range l {
-			for j := range r {
-				if !used[j] && itemsAlike(&l[i], &r[j]) {
-					used[j], paired[i] = true, true
-					break
-				}
-			}
-		}
+		alike = func(i, j int) bool { return itemsAlike(&l[i], &r[j]) }
 	}
-	for i := range l {
-		if paired[i] {
-			continue
-		}
-		matched := false
-		for j := range r {
-			if !used[j] && p.itemsEq(&l[i], &r[j], lt, rt, same) {
-				used[j], matched = true, true
-				break
-			}
-		}
-		if !matched {
-			return false
-		}
-	}
-	return true
+	return pairing.Perfect(len(l), alike, func(i, j int) bool {
+		return p.itemsEq(&l[i], &r[j], lt, rt, same)
+	})
 }
 
 // itemsAlike reports two items written alike, value and element each.
@@ -655,7 +607,7 @@ func (p *typedPair) valuesEq(l, r *typedVal) bool {
 	}
 	if l.dt == jsonparser.Object || r.dt == jsonparser.Object {
 		var ls, rs sideSlot
-		return l.dt == r.dt && p.objectsEq(l, r, &ls, &rs, true)
+		return l.dt == r.dt && p.objectsEq(l, r, &ls, &rs)
 	}
 	if l.dt == jsonparser.String && r.dt == jsonparser.String && l.plainString() && r.plainString() {
 		if equivalent, decided := equivalentASCII(l.data, r.data); decided {
@@ -673,19 +625,17 @@ func (p *typedPair) valuesEq(l, r *typedVal) bool {
 // shape, as ObjectValue.Equivalent reads it. Two Quantities are told by their
 // shape, never by the type the model gives: a nested one stays as it is told
 // without a model.
-func (p *typedPair) objectsEq(l, r *typedVal, ls, rs *sideSlot, quantity bool) bool {
+func (p *typedPair) objectsEq(l, r *typedVal, ls, rs *sideSlot) bool {
 	if l.typing.fhirType == "" || r.typing.fhirType == "" {
-		return p.unknownEq(l, r, ls, rs, quantity)
+		return p.unknownEq(l, r, ls, rs)
 	}
 	lk, lok := l.stateKey()
 	rk, rok := r.stateKey()
 	if lok && rok && lk == rk && sameJSON(l.data, r.data) {
 		return true
 	}
-	if quantity {
-		if equivalent, told := shapedQuantities(l.data, r.data); told {
-			return equivalent
-		}
+	if equivalent, told := p.shapedQuantities(l, r, ls, rs); told {
+		return equivalent
 	}
 	left, ok := ls.of(p, l)
 	if !ok {
@@ -706,15 +656,13 @@ func (p *typedPair) objectsEq(l, r *typedVal, ls, rs *sideSlot, quantity bool) b
 // Where only one is typed, each side keeps its own typing: the known one under its type and path,
 // the unknown one under none, so that its children are read by their shape. The
 // states differ, so no shortcut that skips reading stands between them.
-func (p *typedPair) unknownEq(l, r *typedVal, ls, rs *sideSlot, quantity bool) bool {
+func (p *typedPair) unknownEq(l, r *typedVal, ls, rs *sideSlot) bool {
 	if l.typing.fhirType == "" && r.typing.fhirType == "" {
 		return NewObjectValue(l.data).Equivalent(NewObjectValue(r.data))
 	}
 	// Dos Quantities se reconocen por su forma, como sin modelo (plan §2, C2)
-	if quantity {
-		if equivalent, told := shapedQuantities(l.data, r.data); told {
-			return equivalent
-		}
+	if equivalent, told := p.shapedQuantities(l, r, ls, rs); told {
+		return equivalent
 	}
 	for _, v := range [2]*typedVal{l, r} {
 		slot := ls
@@ -738,16 +686,14 @@ func (p *typedPair) unknownEq(l, r *typedVal, ls, rs *sideSlot, quantity bool) b
 }
 
 // shapedQuantities compares two objects that are Quantities by their shape, as
-// ObjectValue.Equivalent tells them, whatever type the model gives them.
-func shapedQuantities(l, r []byte) (equivalent, told bool) {
-	if !bytes.Contains(l, []byte(`"value"`)) || !bytes.Contains(r, []byte(`"value"`)) {
-		return false, false
-	}
-	lq, ok := NewObjectValue(l).typedQuantity()
+// ObjectValue.Equivalent tells them, whatever type the model gives them. The
+// right one is read only where the left one is a Quantity.
+func (p *typedPair) shapedQuantities(l, r *typedVal, ls, rs *sideSlot) (equivalent, told bool) {
+	lq, ok := ls.shaped(l.data, readShape)
 	if !ok {
 		return false, false
 	}
-	rq, ok := NewObjectValue(r).typedQuantity()
+	rq, ok := rs.shaped(r.data, readShape)
 	if !ok {
 		return false, false
 	}
@@ -800,12 +746,34 @@ func (v *typedVal) stateType() string {
 	}
 }
 
-// sideSlot keeps the side an object was read as, the first time it is asked
-// for.
+// sideSlot keeps what an object was read as, the first time it is asked for:
+// the Quantity its shape makes it, or that it makes none, and the side it is
+// compared child by child as. A repeat met again is read once.
 type sideSlot struct {
 	side  typedSide
 	ok    bool
 	built bool
+
+	quantity           Quantity
+	isQuantity, looked bool
+}
+
+// shaped is the Quantity an object is by its shape, read the first time it is
+// asked for.
+func (s *sideSlot) shaped(data []byte, read func([]byte) (Quantity, bool)) (Quantity, bool) {
+	if !s.looked {
+		s.looked = true
+		s.quantity, s.isQuantity = read(data)
+	}
+	return s.quantity, s.isQuantity
+}
+
+// readShape is the Quantity an object's shape makes it, if it makes one.
+func readShape(data []byte) (Quantity, bool) {
+	if !bytes.Contains(data, []byte(`"value"`)) {
+		return Quantity{}, false
+	}
+	return NewObjectValue(data).typedQuantity()
 }
 
 // of reads the object a typed value is under the state its field gives it.

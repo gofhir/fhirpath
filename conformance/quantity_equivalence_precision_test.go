@@ -377,39 +377,27 @@ func TestDecimalEquivalenceTiesWithNegatives(t *testing.T) {
 	}
 }
 
-// El emparejamiento voraz de ~ entre colecciones (eval/operators.go, equivalentIn)
-// es una desviación conocida, fuera del alcance de 043: cada ítem de la
-// izquierda toma el primer compañero libre. La equivalencia de colecciones no
-// depende del orden (3.0.0), así que (1 g | 1.1 g) ~ (1100 mg | 1.4 g) debe ser
-// true, con el emparejamiento 1 g con 1.4 g (g; 1 (0), 1.4 (1); 0 places; 1 vs
-// 1) y 1.1 g con 1100 mg (g; 1.1 (1), 1.1 (1); 1 place; 1.1 vs 1.1). El motor
-// responde false con el primer orden, porque 1 g toma 1100 mg (g; 1 (0), 1.1
-// (1); 0 places; 1 vs 1) y deja 1.1 g contra 1.4 g (1 place; 1.1 vs 1.4), y true
-// con el otro. Se documentan las dos respuestas tal como el motor las da, como
-// la desviación conocida (FP nuevo en docs/upstream-findings.md), no como lo
-// normativo.
-func TestKnownDeviationGreedyPairingOfCollections(t *testing.T) {
+// ~ entre colecciones no depende del orden (3.0.0; plan 045, FP-48):
+// (1 g | 1.1 g) ~ (1100 mg | 1.4 g) es true, con el emparejamiento 1 g con
+// 1.4 g (g; 1 (0), 1.4 (1); 0 places; 1 vs 1) y 1.1 g con 1100 mg (g; 1.1 (1),
+// 1.1 (1); 1 place; 1.1 vs 1.1), aunque 1 g también equivale a 1100 mg (g; 1
+// (0), 1.1 (1); 0 places; 1 vs 1) y 1.1 g no a 1.4 g (1 place; 1.1 vs 1.4).
+func TestCollectionPairingOfQuantitiesDoesNotDependOnOrder(t *testing.T) {
 	for _, row := range []struct {
-		why, expr, want string
+		why, expr string
 	}{
-		{"KNOWN DEVIATION (normative: true): 1 g takes 1100 mg first, 1.1 g against 1.4 g is false",
-			"(1 'g' | 1.1 'g') ~ (1100 'mg' | 1.4 'g')", "[Boolean false]"},
-		{"the other order of the left items: 1.1 g takes 1100 mg, 1 g against 1.4 g is true (normative: true)",
-			"(1.1 'g' | 1 'g') ~ (1100 'mg' | 1.4 'g')", "[Boolean true]"},
+		{"1 g with 1.4 g, 1.1 g with 1100 mg", "(1 'g').combine(1.1 'g') ~ (1100 'mg').combine(1.4 'g')"},
+		{"the other order of the left items", "(1.1 'g').combine(1 'g') ~ (1100 'mg').combine(1.4 'g')"},
 	} {
-		conversionOnce(t, row.why, row.expr, row.want)
+		conversionOnce(t, row.why, row.expr, "[Boolean true]")
 	}
-	// anidado, la misma desviación: [1 g, 1.1 g] contra [1.4 g, 1100 mg] se
-	// empareja 1 g con 1.4 g y 1.1 g con 1100 mg (true), y contra [1100 mg, 1.4 g]
-	// deja 1.1 g contra 1.4 g (false); lo normativo es true en los dos
+	// anidado: [1 g, 1.1 g] contra [1.4 g, 1100 mg] y contra [1100 mg, 1.4 g],
+	// con el mismo emparejamiento
 	const nested = `{"resourceType":"Basic","code":{"text":"c"},"x":{"q":[{"value":1,"unit":"g"},{"value":1.1,"unit":"g"}]},` +
 		`"y":{"q":[{"value":1.4,"unit":"g"},{"value":1100,"unit":"mg"}]},"z":{"q":[{"value":1100,"unit":"mg"},{"value":1.4,"unit":"g"}]}}`
-	for _, row := range []struct{ why, expr, want string }{
-		{"nested, 1 g takes 1.4 g first: 1.1 g against 1100 mg is true", "x ~ y", "[true]"},
-		{"nested KNOWN DEVIATION (normative: true): 1 g takes 1100 mg first, 1.1 g against 1.4 g is false", "x ~ z", "[false]"},
-	} {
-		if got, err := evaluateMembership(nil, nested, row.expr); err != nil || got != row.want {
-			t.Errorf("%s = %s (%v), want %s (%s)", row.expr, got, err, row.want, row.why)
+	for _, expr := range []string{"x ~ y", "x ~ z"} {
+		if got, err := evaluateMembership(nil, nested, expr); err != nil || got != "[true]" {
+			t.Errorf("%s = %s (%v), want [true]", expr, got, err)
 		}
 	}
 }

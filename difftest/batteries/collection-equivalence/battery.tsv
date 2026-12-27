@@ -1,0 +1,42 @@
+# ~ between collections of several items (FP-48, plan 045) and between repeated Quantities inside an
+# element (FP-49): resource<TAB>expression<TAB>version. Compared byte for byte; the expected answers of this
+# engine are written by hand in difftest/collection_equivalence_test.go before the run; the other engines'
+# answers: plan 045 section 5.
+p.json	(1 'g').combine(1.1 'g') ~ (1100 'mg').combine(1.4 'g')	4.0.1
+p.json	(1 'g').combine(1.1 'g') ~ (1100 'mg').combine(1.4 'g')	5.0.0
+p.json	(1.1 'g').combine(1 'g') ~ (1100 'mg').combine(1.4 'g')	4.0.1
+p.json	(1.1 'g').combine(1 'g') ~ (1100 'mg').combine(1.4 'g')	5.0.0
+p.json	(1100 'mg').combine(1.4 'g') ~ (1 'g').combine(1.1 'g')	4.0.1
+p.json	(1100 'mg').combine(1.4 'g') ~ (1 'g').combine(1.1 'g')	5.0.0
+p.json	(1 'g').combine(1.1 'g') !~ (1100 'mg').combine(1.4 'g')	4.0.1
+p.json	(1 'g').combine(1.1 'g') !~ (1100 'mg').combine(1.4 'g')	5.0.0
+p.json	(1).combine(1.4) ~ (1.4).combine(0.6)	4.0.1
+p.json	(1).combine(1.4) ~ (1.4).combine(0.6)	5.0.0
+p.json	(1).combine(1.4).combine(1.44) ~ (1.44).combine(1.4).combine(0.6)	4.0.1
+p.json	(1).combine(1.4).combine(1.44) ~ (1.44).combine(1.4).combine(0.6)	5.0.0
+p.json	(1).combine(1.4).combine(1.44) ~ (1.41).combine(1.444).combine(0.6)	4.0.1
+p.json	(1).combine(1.4).combine(1.44) ~ (1.41).combine(1.444).combine(0.6)	5.0.0
+p.json	(1).combine(1.4) ~ (1.4).combine(7)	4.0.1
+p.json	(1).combine(1.4) ~ (1.4).combine(7)	5.0.0
+p.json	(1.4).combine(7) ~ (1).combine(1.4)	4.0.1
+p.json	(1.4).combine(7) ~ (1).combine(1.4)	5.0.0
+p.json	(1).combine(2) ~ (2).combine(1)	4.0.1
+p.json	(1).combine(2) ~ (2).combine(1)	5.0.0
+p.json	('a').combine('b') ~ ('B').combine('A')	4.0.1
+p.json	('a').combine('b') ~ ('B').combine('A')	5.0.0
+p.json	1.combine(1).combine(2) ~ 1.combine(2).combine(2)	4.0.1
+p.json	1.combine(1).combine(2) ~ 1.combine(2).combine(2)	5.0.0
+p.json	(-1).combine(2) ~ (2).combine(-1.5)	4.0.1
+p.json	(-1).combine(2) ~ (2).combine(-1.5)	5.0.0
+obs.json	Observation.referenceRange[0].low ~ Observation.component[0].low	4.0.1
+obs.json	Observation.referenceRange[0].low ~ Observation.component[0].low	5.0.0
+obs.json	Observation.component[0].low ~ Observation.referenceRange[0].low	4.0.1
+obs.json	Observation.component[0].low ~ Observation.referenceRange[0].low	5.0.0
+obs.json	Observation.referenceRange[1].low ~ Observation.referenceRange[2].low	4.0.1
+obs.json	Observation.referenceRange[1].low ~ Observation.referenceRange[2].low	5.0.0
+device.json	Device.property[0] ~ Device.property[1]	4.0.1
+device.json	Device.property[0] ~ Device.property[1]	5.0.0
+device.json	Device.property[2] ~ Device.property[3]	4.0.1
+device.json	Device.property[2] ~ Device.property[3]	5.0.0
+device.json	Device.property[0].valueQuantity ~ Device.property[1].valueQuantity	4.0.1
+device.json	Device.property[0].valueQuantity ~ Device.property[1].valueQuantity	5.0.0

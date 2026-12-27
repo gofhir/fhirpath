@@ -1,13 +1,21 @@
 # Resume point
 
-- **Active increment:** 044 (FP-47, `~` between quantities whose units do not convert: decided,
-  kept false, by the user 2026-12-26), branch `quantity-equivalence-incommensurable`. Plan:
-  `docs/plans/044-incommensurable-quantity-equivalence.md`. Tests and records only, no production
-  code. Approved by the user; **in progress: commit, PR, merge.** Next proposed: FP-48
-  (greedy pairing of nested collections).
-  Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
+- **Active increment:** 045 (FP-48: `~` between collections pairs greedily, so its answer depends on
+  the order of the items), branch `collection-equivalence-matching`. Plan drafted: `docs/plans/045-collection-equivalence-matching.md`
+  (probe `probe045`). Rounds 1–2 resolved (plan §3, §3b; they add FP-49, fixed
+  here, and FP-50, recorded). Round 3 did not converge: F1–F5, none high
+  (plan §3c). The user applied them and approved the plan 2026-12-27 (§4).
+  Implementation done (plan §5, M1-M14 killed); code review round 1: 3 medium, 2 low
+  (plan §6). Round 2: 1 medium in a test, 3 low, fixed (plan §7). Round 3: 2 medium, a test and a record, applied by the
+  user's decision without a fourth round (plan §8). Approved by the user; **in progress: commit, PR, merge.**
+  Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); gofhir/ucum v4.3.0 to
+  v4.6.0, reported by its session 2026-12-27 (needs Go 1.26; some codes and out-of-range values
+  become errors; last digits of log and temperature scales move), the user decides when; FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #248, #249.
+- **Merged:** 044 (FP-47: `~` between quantities whose units do not convert, decided: kept false)
+  merged 2026-12-27 as 97fe924 (PR #297). Plan:
+  `docs/plans/044-incommensurable-quantity-equivalence.md` (tests and records only).
 - **Merged:** 043 (FP-45: `~` between quantities compares Decimals once converted to the less
   granular unit, trailing zeros ignored) merged 2026-12-26 as db43c17 (PR #296). Plan:
   `docs/plans/043-quantity-equivalence-precision.md` (plan and code review: three rounds each, each

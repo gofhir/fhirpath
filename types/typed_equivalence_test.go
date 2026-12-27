@@ -299,3 +299,24 @@ func TestEquivalentInReflexiveAndSymmetric(t *testing.T) {
 		}
 	}
 }
+
+// Plan 045, revisión de código: la forma de un objeto repetido (es una Quantity
+// o no lo es) se lee una sola vez en su lugar, se responda lo que se responda.
+func TestASideSlotReadsAShapeOnce(t *testing.T) {
+	for _, isQuantity := range []bool{true, false} {
+		var slot sideSlot
+		reads := 0
+		read := func([]byte) (Quantity, bool) {
+			reads++
+			return Quantity{}, isQuantity
+		}
+		for range 3 {
+			if _, ok := slot.shaped(nil, read); ok != isQuantity {
+				t.Fatalf("shaped = %v, want %v", ok, isQuantity)
+			}
+		}
+		if reads != 1 {
+			t.Errorf("quantity %v: %d reads, want 1", isQuantity, reads)
+		}
+	}
+}

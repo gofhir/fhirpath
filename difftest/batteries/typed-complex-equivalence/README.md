@@ -45,5 +45,7 @@ Run with `make three-engine BATTERY=batteries/typed-complex-equivalence/battery.
   is false there), not because of typing.
 - **A decimal list under a known path against one under an unknown path,
   where only a pairing that reconsiders candidates finds a match**
-  (`decimals.json`, `[1.0, 1.1]` against `[1.1, 1.2]`). All three engines
-  answer false, both ways. main answered true, untyped.
+  (`decimals.json`, `[1.0, 1.1]` against `[1.1, 1.2]`). This engine answers
+  true, both ways: `1.0` with `1.2` at no places, `1.1` with `1.1` (plan 045,
+  FP-48). fhirpath.js and Java answer false: both compare a repeating child in
+  order (#207). Before plan 045 this engine answered false too.

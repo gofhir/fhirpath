@@ -98,18 +98,6 @@ var nqeValues = []nqeValue{
 
 var nqeFiller = nqeValue{name: "filler", json: `"x"`, kind: nqeText}
 
-// nqeRound redondea a n lugares decimales, la mitad hacia arriba; los valores
-// de la tabla no caen en un empate.
-func nqeRound(x *big.Rat, n int) *big.Rat {
-	scale := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(n)), nil))
-	y := new(big.Rat).Mul(x, scale)
-	floor := new(big.Int).Div(y.Num(), y.Denom())
-	if new(big.Rat).Sub(y, new(big.Rat).SetInt(floor)).Cmp(big.NewRat(1, 2)) >= 0 {
-		floor.Add(floor, big.NewInt(1))
-	}
-	return new(big.Rat).Quo(new(big.Rat).SetInt(floor), scale)
-}
-
 // nqeEquivalent es el oráculo para dos valores sueltos.
 func nqeEquivalent(a, b nqeValue) bool {
 	quantityLike := func(v nqeValue) bool { return v.kind == nqeQuantity || v.kind == nqeNumber }
@@ -128,7 +116,7 @@ func nqeEquivalent(a, b nqeValue) bool {
 		places := min(a.places, b.places)
 		// "Trailing zeroes after the decimal are ignored in determining
 		// precision": los valores escritos, en su propia unidad
-		return nqeRound(a.own, places).Cmp(nqeRound(b.own, places)) == 0
+		return qeRound(a.own, places).Cmp(qeRound(b.own, places)) == 0
 	}
 	if a.mag.Cmp(b.mag) == 0 {
 		return true
@@ -143,7 +131,7 @@ func nqeEquivalent(a, b nqeValue) bool {
 	}
 	converted := new(big.Rat).Mul(fine.own, new(big.Rat).Quo(fine.step, coarse.step))
 	places := min(coarse.places, qeExactPlaces(converted))
-	return nqeRound(coarse.own, places).Cmp(nqeRound(converted, places)) == 0
+	return qeRound(coarse.own, places).Cmp(qeRound(converted, places)) == 0
 }
 
 // nqeCollectionEquivalent compara dos colecciones: mismo largo y un
