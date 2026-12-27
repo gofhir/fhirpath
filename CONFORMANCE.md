@@ -65,7 +65,7 @@ the libraries, part ways, it decides in this order:
    cite.
 
 Each entry below that departs from a text names the text. Among the cases
-measured so far, the two FHIRPath versions part ways in seven:
+measured so far, the two FHIRPath versions part ways in eight:
 
 | | 2.0.0 | 3.0.0 | This engine |
 |---|---|---|---|
@@ -75,6 +75,7 @@ measured so far, the two FHIRPath versions part ways in seven:
 | Ordering calendar durations against UCUM's: `1 day > 23 'h'` | "un-comparable" above seconds | "years and months are not comparable across UCUM definite durations and calendar units", so a day is | ordered, 3.0.0, as fhirpath.js and the Java engine answer |
 | `implies` with an empty left operand: `{} implies false` | empty, by the truth table | empty by its table, but its note says "the result of the operation is the right side" | empty, as both tables, fhirpath.js and the Java engine answer |
 | `~` between quantities in different units | in "the most granular unit of either input" | "converted to the least granular unit" | the least granular, 3.0.0: converting to the finer unit made the value look more precise than it was written, the defect 3.0.0 names |
+| `~` between quantities whose units do not convert: `1 'cm' ~ 1 's'`, `1 'cm' ~ 1 'xyz'` | false: "Attempting to operate on quantities with invalid units will result in `false`" | empty (STU): "If this process returns empty ... the result of the equivalence comparison is empty" | false, and `!~` true, as fhirpath.js and the Java engine answer (plan 044, FP-47) |
 | `~` between strings | whitespace "normalized": the characters of the Whitespace lexical category, tab, space, line feed and carriage return, equivalent | all characters of the Unicode White_Space class equivalent, a no-break space among them, and "Multiple whitespace characters in sequence are not collapsed", so `'a     b' ~ 'a b'` is false | 3.0.0, as fhirpath.js answers: any whitespace character for another, no run collapsed and no end trimmed. 2.0.0's Whitespace lexical category is the grammar's, for the expression's own text; 3.0.0 names the set for a string's content, the defect it fixes. The Java engine tells a tab from a space; see [Measured, and not followed](#measured-and-not-followed). Case is set aside one character for another, by Unicode's simple folding: fhirpath.js, comparing upper case, also takes `ß` for `SS` and `ﬁ` for `FI`, and tells the Kelvin sign from `K`, where this engine does not |
 
 ### What depends on the FHIR version
