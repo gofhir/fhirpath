@@ -1165,14 +1165,12 @@ func (q Quantity) MultiplyQuantity(other Quantity) (Quantity, error) {
 	if q.unit == DefaultQuantityUnit {
 		return other.Multiply(q.value), nil
 	}
-	if isSpecialUnit(q.unit) || isSpecialUnit(other.unit) {
-		return Quantity{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, other.unit)
+	// Computing with an operand out of range costs its digits (#232)
+	if !InDecimalRange(q.value) || !InDecimalRange(other.value) {
+		return Quantity{}, ErrDecimalRange
 	}
 	value, unit, err := ucum.Multiply(q.value, q.unit, other.value, other.unit)
-	if err != nil {
-		return Quantity{}, combineError(err, q.unit, other.unit)
-	}
-	return Quantity{value: value, unit: unit}, nil
+	return combinedQuantity(value, unit, err, q.unit, other.unit)
 }
 
 // DivideQuantity divides two quantities, combining their units:
@@ -1185,23 +1183,24 @@ func (q Quantity) DivideQuantity(other Quantity) (Quantity, error) {
 	if other.unit == DefaultQuantityUnit {
 		return q.Divide(other.value)
 	}
-	if isSpecialUnit(q.unit) || isSpecialUnit(other.unit) {
-		return Quantity{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, q.unit, other.unit)
+	if !InDecimalRange(q.value) || !InDecimalRange(other.value) {
+		return Quantity{}, ErrDecimalRange
 	}
-	value, unit, err := ucum.Divide(q.value, q.unit, other.value, other.unit)
-	if err != nil {
-		return Quantity{}, combineError(err, q.unit, other.unit)
-	}
-	return Quantity{value: value, unit: unit}, nil
+	value, unit, err := ucum.Divide(q.value, q.unit, other.value, other.unit, DivisionPlaces)
+	return combinedQuantity(value, unit, err, q.unit, other.unit)
 }
 
-// combineError reports why two quantities did not combine: a result with no
-// finite value overflows; anything else is units that do not combine.
-func combineError(err error, left, right string) error {
-	if errors.Is(err, ucum.ErrNotFinite) {
-		return ErrDecimalRange
+// combinedQuantity is what two quantities combined give: a value outside the
+// decimals the engine holds overflows; any other error is units that do not
+// combine, a special one among them.
+func combinedQuantity(value decimal.Decimal, unit string, err error, left, right string) (Quantity, error) {
+	switch {
+	case errors.Is(err, ucum.ErrUnderflow) || err == nil && !InDecimalRange(value):
+		return Quantity{}, ErrDecimalRange
+	case err != nil:
+		return Quantity{}, fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, left, right)
 	}
-	return fmt.Errorf("%w: %s and %s", ErrIncompatibleUnits, left, right)
+	return Quantity{value: value, unit: unit}, nil
 }
 
 // Multiply multiplies the quantity by a number.

@@ -119,10 +119,10 @@ func TestDecimalRange(t *testing.T) {
 		"1 'Ym'.toQuantity('ym') > 0 'ym'":   "true",
 		// Functions computed in float64 overflow where the result is infinite
 		"1000.exp()": "EMPTY",
-		// Products and quotients of quantities are computed in float64, with
-		// each unit's scale; a value past its range has no answer there
-		"(" + ext("large") + " * " + ext("large") + ").exists()": "false",
-		widestQ + " / " + widestQ:                                "EMPTY",
+		// Products and quotients of quantities are exact (plan 048): a value
+		// float64 could not hold has an answer
+		"(" + ext("large") + " * " + ext("large") + ").exists()": "true",
+		widestQ + " / " + widestQ:                                "1 '1'",
 		// A special unit does not combine: 3.0.0 "Attempting to operate on
 		// quantities with invalid or "special" units will result in empty"
 		"2 'Cel' * 1 'm'": "EMPTY",
