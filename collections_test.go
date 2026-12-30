@@ -219,9 +219,9 @@ func TestSort(t *testing.T) {
 			{"@2020-01-01T10:00Z", "@2020-01-02", "@2020-01-03T10:00"},
 			{"@2020-01-01", "@2020-01-02T01:00+05:00", "@2020-01-01T22:00-05:00"},
 			{"1 year", "400 days", "500 'd'"},
-			// DateTimes alone: hour against minute precision across offsets,
+			// DateTimes alone: a minute against its leap second across offsets,
 			// and an offset against none across precisions
-			{"@2020-01-01T10+05:30", "@2020-01-01T05:00Z", "@2020-01-01T10:45+05:30"},
+			{"@2016-12-31T23:59-03:00", "@2017-01-01T03:00:00Z", "@2017-01-01T02:59:60Z"},
 			{"@2020-01-01T10:00Z", "@2020-01-02T", "@2020-01-03T10:00"},
 		} {
 			for _, p := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {

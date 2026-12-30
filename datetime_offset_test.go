@@ -289,32 +289,39 @@ func TestDefaultOffsetDoesNotReachAFramelessValue(t *testing.T) {
 	}
 }
 
-// TestTemporalInstantsAcrossOffsets covers values written at different offsets,
-// which compare as the instants they start at, as fhirpath.js and the HL7
-// validator compare them: @2020-01-01T10+05:30 is 04:30 at UTC. Up to 1.14.1
-// they compared as the spans of time they name, the hour from 04:30 to 05:30,
-// and two that overlapped had no order, which neither engine answers.
+// Valores escritos con husos distintos. A la misma precisión se comparan como los
+// instantes en que empiezan: @2020-01-01T10+05:30 son las 04:30 en UTC. A
+// distinta precisión, el más preciso se lleva al huso del otro y se comparan
+// precisión por precisión.
 func TestTemporalInstantsAcrossOffsets(t *testing.T) {
 	for expr, want := range map[string]string{
 		// The same instant at the same precision is equal
 		"@2020-01-01T10+05:00 = @2020-01-01T05Z":       "true",
 		"@2020-01-01T10:30+05:30 = @2020-01-01T05:00Z": "true",
 		"@2020-01-01T10+05:30 = @2020-01-01T11+06:30":  "true",
-		// Instants apart are ordered, whatever the precisions
-		"@2020-01-01T10+05:30 > @2020-01-01T04Z":            "true",
-		"@2020-01-01T10+05:30 >= @2020-01-01T04Z":           "true",
-		"@2020-01-01T10+05:30 < @2020-01-01T05Z":            "true",
-		"@2020-01-01T10+05:30 <= @2020-01-01T05Z":           "true",
-		"@2020-01-01T10+05:30 = @2020-01-01T04Z":            "false",
-		"@2020-01-01T10+05:30 ~ @2020-01-01T04Z":            "false",
-		"@2020-01-01T10+05:30 = @2020-01-01T11:30+06:30":    "false",
-		"@2020-01-01T10+05:30 > @2020-01-01T04:29Z":         "true",
-		"@2020-01-01T10+05:30 < @2020-01-01T05:29Z":         "true",
-		"@2020-01-01T10+05:30 < @2020-01-01T05:30Z":         "true",
-		"@2020-01-01T10:15+05:30 < @2020-01-01T05Z":         "true",
-		"@2019-01-01T10+05:30 < @2020-01-01T04Z":            "true",
-		"@2020-01-01T10+05:30 = @2020-01-01T10:00:00Z":      "false",
-		"@2020-01-01T10:30+05:30 = @2020-01-01T05:00:30Z":   "false",
+		// Separados, tienen orden; a distinta precisión, solo fuera del
+		// intervalo del menos preciso
+		"@2020-01-01T10+05:30 > @2020-01-01T04Z":  "true",
+		"@2020-01-01T10+05:30 >= @2020-01-01T04Z": "true",
+		"@2020-01-01T10+05:30 < @2020-01-01T05Z":  "true",
+		"@2020-01-01T10+05:30 <= @2020-01-01T05Z": "true",
+		"@2020-01-01T10+05:30 = @2020-01-01T04Z":  "false",
+		"@2020-01-01T10+05:30 ~ @2020-01-01T04Z":  "false",
+		// "If one input has a value for the precision and the other does not, the
+		// comparison stops and the result is empty": 11:30+06:30 son las 10:30 a
+		// +05:30, dentro de la hora 10
+		"@2020-01-01T10+05:30 = @2020-01-01T11:30+06:30": "EMPTY",
+		"@2020-01-01T10+05:30 > @2020-01-01T04:29Z":      "true",
+		// "If one value is specified to a different level of precision than the
+		// other, the result is empty": 05:29Z son las 10:59 a +05:30
+		"@2020-01-01T10+05:30 < @2020-01-01T05:29Z":    "EMPTY",
+		"@2020-01-01T10+05:30 < @2020-01-01T05:30Z":    "true",
+		"@2020-01-01T10:15+05:30 < @2020-01-01T05Z":    "true",
+		"@2019-01-01T10+05:30 < @2020-01-01T04Z":       "true",
+		"@2020-01-01T10+05:30 = @2020-01-01T10:00:00Z": "false",
+		// La misma frase que para la igualdad: 05:00:30Z son las 10:30:30 a
+		// +05:30, dentro del minuto 10:30
+		"@2020-01-01T10:30+05:30 = @2020-01-01T05:00:30Z":   "EMPTY",
 		"@2020-01-01T00+05:00 < @2019-12-31T20Z":            "true",
 		"@2020-01-01T10:00+05:30 = @2020-01-01T04:30+00:00": "true",
 		// The same instant at different precisions is unknown, as at one offset
