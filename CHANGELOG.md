@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.0](https://github.com/gofhir/fhirpath/compare/v1.16.9...v1.17.0) (2026-12-31)
+
+
+### Features
+
+* compare two objects by their elements, and read numbers past int64 correctly ([#318](https://github.com/gofhir/fhirpath/issues/318)) ([edd977c](https://github.com/gofhir/fhirpath/commit/edd977c39051f11cfd8e479825a710bf549c8a09))
+
+
+### Bug Fixes
+
+* multiply and divide two quantities exactly ([#316](https://github.com/gofhir/fhirpath/issues/316)) ([d52e50c](https://github.com/gofhir/fhirpath/commit/d52e50c98e089d9c06018bdd6815198e6ecbcf56)), closes [#314](https://github.com/gofhir/fhirpath/issues/314)
+
 ## [1.16.9](https://github.com/gofhir/fhirpath/compare/v1.16.8...v1.16.9) (2026-12-30)
 
 
