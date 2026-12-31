@@ -10,7 +10,7 @@ go 1.26
 replace github.com/gofhir/fhirpath => ../
 
 require (
-	github.com/buger/jsonparser v1.1.1
+	github.com/buger/jsonparser v1.1.2
 	github.com/gofhir/fhirpath v1.4.0
 	github.com/gofhir/models/r4/v2 v2.10.0
 	github.com/gofhir/models/r4b/v2 v2.10.0
