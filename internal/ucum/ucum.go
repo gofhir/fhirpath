@@ -259,7 +259,12 @@ var (
 // maxFactors bounds how many unit pairs Factor remembers.
 const maxFactors = 4096
 
-// pairKey es la clave de las tres cachés que comparten factors: el tipo de
+// maxFactorBits es lo más que mide un factor que guarda keepCombined: el de
+// [pi]1000 por [IU] ocupa 50 KB, y la misma unidad con otras anotaciones
+// llenaría la caché.
+const maxFactorBits = 4096
+
+// pairKey es la clave de las cachés que comparten factors: el tipo de
 // respuesta y las dos unidades como campos, de modo que ninguna unidad de la
 // entrada, contenga lo que contenga, arme la clave de otra caché o de otro par.
 type pairKey struct {
@@ -274,13 +279,16 @@ const (
 	factorKind pairKind = iota
 	undecidableKind
 	stepKind
+	productKind
+	quotientKind
 )
 
 // foundFactor is what Factor found for a pair of units, and for a pair with no
-// factor, the step Step measured.
+// factor, the step Step measured. unit is that of the pair's product or quotient.
 type foundFactor struct {
 	factor *big.Rat
 	err    error
+	unit   string
 }
 
 // Factor returns how much of one unit one of another is, exactly, when both
@@ -445,57 +453,129 @@ func Unscale(value decimal.Decimal, factor *big.Rat) (decimal.Decimal, *big.Rat,
 // product in the operands' own units — 12 'cm' by 3 'cm' is 36 'cm2', and
 // 2 'cm' by 2 'm' is 400 'cm2'.
 func Multiply(leftValue decimal.Decimal, leftUnit string, rightValue decimal.Decimal, rightUnit string) (decimal.Decimal, string, error) {
-	return combine(leftValue, leftUnit, rightValue, rightUnit, false)
+	unit, factor, err := combined(productKind, leftUnit, rightUnit)
+	if err != nil {
+		return decimal.Decimal{}, "", err
+	}
+	product := new(big.Rat).Mul(toRat(leftValue), toRat(rightValue))
+	value, err := significant(product.Mul(product, factor), decimals.RepeatingPlaces)
+	return value, unit, err
 }
 
 // Divide divides one quantity by another, returning the value and the unit of
-// the quotient — 4 'g' by 2 'm' is 2 'g.m-1'.
-func Divide(leftValue decimal.Decimal, leftUnit string, rightValue decimal.Decimal, rightUnit string) (decimal.Decimal, string, error) {
-	return combine(leftValue, leftUnit, rightValue, rightUnit, true)
+// the quotient — 4 'g' by 2 'm' is 2 'g.m-1'. Un cociente que no termina va a
+// places lugares, o a más si es pequeño (significant).
+func Divide(leftValue decimal.Decimal, leftUnit string, rightValue decimal.Decimal, rightUnit string, places int32) (decimal.Decimal, string, error) {
+	if rightValue.IsZero() {
+		return decimal.Decimal{}, "", errors.New("ucum: division by zero")
+	}
+	unit, factor, err := combined(quotientKind, leftUnit, rightUnit)
+	if err != nil {
+		return decimal.Decimal{}, "", err
+	}
+	quotient := new(big.Rat).Quo(toRat(leftValue), toRat(rightValue))
+	quotient.Mul(quotient, factor)
+	value, err := significant(quotient, places)
+	return value, unit, err
 }
 
-// combine performs the unit algebra for multiplication and division. The
-// library computes in float64 here, which is exact for the powers of ten that
-// unit prefixes contribute.
-func combine(leftValue decimal.Decimal, leftUnit string, rightValue decimal.Decimal, rightUnit string, divide bool) (decimal.Decimal, string, error) {
+// significantDigits son las cifras que un valor que no termina guarda como
+// mínimo, las que un cociente de decimales da a uno entre 0.1 y 1.
+const significantDigits = 16
+
+// significant escribe un racional exacto como written, salvo el que no termina,
+// que va a places lugares, empates lejos del cero, o a los que hagan falta para
+// que uno pequeño guarde significantDigits cifras: 1 '[IU]' entre 1 'mmol/L' es
+// 1.66E-24, y a 16 lugares sería cero. Ninguno pasa de ExactPlaces lugares.
+func significant(r *big.Rat, places int32) (decimal.Decimal, error) {
+	value, _, err := written(r)
+	if err != nil || value.Rat().Cmp(r) == 0 {
+		return value, err
+	}
+	// Los largos dicen el lugar de la primera cifra salvo por uno, y la
+	// comparación con 10^-zeros decide cuál
+	numerator := new(big.Int).Abs(r.Num())
+	zeros := len(r.Denom().String()) - len(numerator.String())
+	if zeros > 0 {
+		scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(zeros)), nil)
+		if numerator.Mul(numerator, scale).Cmp(r.Denom()) >= 0 {
+			zeros--
+		}
+		places = max(places, int32(min(zeros+significantDigits, decimals.ExactPlaces)))
+	}
+	return decimals.Natural(decimal.NewFromBigRat(r, places)), nil
+}
+
+// combined returns the unit of the product or quotient of two units and the
+// exact factor between the values and it (plan 048): the canonical value of 1
+// left unit times, or over, that of 1 right unit, over that of 1 of the result.
+// The factor is shared and must not be modified.
+func combined(kind pairKind, left, right string) (string, *big.Rat, error) {
+	key := pairKey{kind: kind, from: left, to: right}
+	if found, ok := factors.Load(key); ok {
+		f := found.(foundFactor)
+		return f.unit, f.factor, nil
+	}
 	svc, err := exact()
 	if err != nil {
-		return decimal.Decimal{}, "", err
+		return "", nil, err
 	}
-
-	// The library combines the two in float64, applying each unit's scale, an
-	// offset or a logarithm included. A value past float64's range has no
-	// answer there; one too small for it is zero, as it always was
-	leftFloat, rightFloat := leftValue.InexactFloat64(), rightValue.InexactFloat64()
-	if !finite(leftFloat) || !finite(rightFloat) {
-		return decimal.Decimal{}, "", ErrNotFinite
+	// Una escala con desplazamiento no tiene factor: 2 'Cel' no es dos veces 1 'Cel'
+	if Special(left) || Special(right) {
+		return "", nil, fmt.Errorf("%w: %s and %s", ucumlib.ErrNotLinear, left, right)
 	}
-	left := ucumlib.Pair{Value: leftFloat, Code: leftUnit}
-	right := ucumlib.Pair{Value: rightFloat, Code: rightUnit}
-
-	var result ucumlib.Pair
-	if divide {
-		result, err = svc.Divide(left, right)
-	} else {
-		result, err = svc.Multiply(left, right)
+	// La unidad es la de la biblioteca, que rechaza los códigos que no conoce;
+	// su valor, en float64, no se usa
+	combine := svc.Multiply
+	if kind == quotientKind {
+		combine = svc.Divide
 	}
+	result, err := combine(ucumlib.Pair{Value: 1, Code: left}, ucumlib.Pair{Value: 1, Code: right})
 	if err != nil {
-		return decimal.Decimal{}, "", err
+		return "", nil, err
 	}
-	if !finite(result.Value) {
-		return decimal.Decimal{}, "", ErrNotFinite
+	factor, _, err := CanonicalRat(big.NewRat(1, 1), left)
+	if err != nil {
+		return "", nil, err
 	}
-
-	return decimals.Computed(decimal.NewFromFloat(result.Value)), result.Code, nil
+	other, _, err := CanonicalRat(big.NewRat(1, 1), right)
+	if err != nil {
+		return "", nil, err
+	}
+	switch {
+	case kind != quotientKind:
+		factor.Mul(factor, other)
+	case other.Sign() == 0:
+		return "", nil, fmt.Errorf("division by the unit %q, worth zero", right)
+	default:
+		factor.Quo(factor, other)
+	}
+	// Un código que la biblioteca no vuelve a leer, un exponente sobre su
+	// máximo, es la unidad canónica, que vale 1. Uno que vale cero deja el
+	// factor, que ya es cero: la unidad '0' (FP-51)
+	if scale, _, err := CanonicalRat(big.NewRat(1, 1), result.Code); err == nil && scale.Sign() != 0 {
+		factor.Quo(factor, scale)
+	}
+	keepCombined(key, foundFactor{factor: factor, unit: result.Code})
+	return result.Code, factor, nil
 }
 
-// finite reports a float64 that is a number.
-func finite(f float64) bool {
-	return !math.IsInf(f, 0) && !math.IsNaN(f)
+// keepCombined guarda lo que combined halló, si cabe en las dos cotas.
+func keepCombined(key pairKey, found foundFactor) {
+	if found.factor.Num().BitLen()+found.factor.Denom().BitLen() > maxFactorBits {
+		return
+	}
+	if factorCount.Add(1) > maxFactors {
+		factorCount.Add(-1)
+		return
+	}
+	if _, loaded := factors.LoadOrStore(key, found); loaded {
+		factorCount.Add(-1)
+	}
 }
 
 // ErrNotFinite reports a result that has no finite value, which no decimal
-// holds: 1E200 'm' by 1E200 'm' in float64, or zero on a logarithmic scale.
+// holds: zero on a logarithmic scale.
 var ErrNotFinite = errors.New("ucum: the result has no finite value")
 
 // Validate reports whether a code is a well-formed UCUM unit.
