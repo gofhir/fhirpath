@@ -677,7 +677,7 @@ func (o *ObjectValue) Equal(other Value) bool {
 	if ov, ok := other.(*ObjectValue); ok {
 		// Dos objetos con los mismos hijos lo son también como cantidades y
 		// como Money, y la mayoría de los pares iguales lo son al byte
-		return equalJSON(o.data, ov.data) || o.equalByType(ov)
+		return o.EqualElements(ov) || o.equalByType(ov)
 	}
 	// A FHIR Quantity against a quantity or a number answers as = does, so
 	// that in, contains and union find it: 5 'mg' in Observation.value is
@@ -687,6 +687,19 @@ func (o *ObjectValue) Equal(other Value) bool {
 		return q.Equal(other)
 	}
 	return false
+}
+
+// EqualElements compara dos objetos elemento por elemento, de forma recursiva,
+// sin mirar el tipo como el que se leen. Es la primera mitad de Equal: 1 'g' y
+// 1000 'mg' de FHIR son iguales para =, que los lee como cantidades, y aquí no,
+// ni 1 'g' y uno con comparador, con id o con otro texto en unit. Un nombre que
+// solo escribe null no es un elemento, y dos números que valen lo mismo son
+// iguales.
+//
+// Es para quien aplica otra igualdad que la de FHIRPath a los valores de un
+// modelo, como CQL, que compara sus tipos estructurados por sus elementos.
+func (o *ObjectValue) EqualElements(other *ObjectValue) bool {
+	return equalJSON(o.data, other.data)
 }
 
 // typedRead es lo que ObjectValue.Equal necesita saber de un objeto para
