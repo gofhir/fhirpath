@@ -7,7 +7,7 @@
 
 These fixes change the answers of some expressions. Review any code or tests that depend on exact results before upgrading.
 
-* **With `gofhir/cql`:** do not combine this version with `gofhir/cql` v1.23.3. The index it uses to remove duplicates from long lists does not know the new equality of a Quantity without a unit, described below, so it can keep repeated elements. Wait for a `gofhir/cql` release that requires `fhirpath` v1.16.9.
+* **With `gofhir/cql`:** do not combine this version with `gofhir/cql` v1.23.3. Since [#275](https://github.com/gofhir/fhirpath/issues/275), two FHIR Quantities are compared by value, so 1 g equals 1000 mg. The index `gofhir/cql` uses for lists of more than 32 values does not know it and can keep both ([gofhir/cql#198](https://github.com/gofhir/cql/issues/198)). Wait for a `gofhir/cql` release that requires `fhirpath` v1.16.9.
 * **A FHIR Quantity with neither `code` nor `unit`** has the unit `'1'`. It took the other operand's unit until now, so it was equal to `1 'mg'`. It is still equal to `1`, and its text is now `1 '1'`.
 * **DateTimes of different precision written at different offsets** are compared at the offset of the less precise one. `@2020-01-01T10+02:00 < @2020-01-01T08:59:59Z` was true and is now empty. Between two such values, `min()` and `max()` are empty and `sort()` is an error, as they already were at one offset.
 
