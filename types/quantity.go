@@ -1152,8 +1152,9 @@ func isSpecialUnit(unit string) bool {
 }
 
 // MultiplyQuantity multiplies two quantities, combining their units:
-// 2 'cm' by 2 'm' is 400 'cm2', in the operands' own units, the finer prefix
-// where an atom carries two.
+// 2 'cm' by 2 'm' is 400 'cm2'. Commensurable units are read in the finer of
+// the two; the others are composed as written, 10 'mg/mL' by 5 'L' being
+// 50 'mg.L/mL'.
 func (q Quantity) MultiplyQuantity(other Quantity) (Quantity, error) {
 	// A quantity of the default unit '1' scales the other, as a number does,
 	// a calendar duration or a special unit among them: "Multiplication
@@ -1174,7 +1175,7 @@ func (q Quantity) MultiplyQuantity(other Quantity) (Quantity, error) {
 }
 
 // DivideQuantity divides two quantities, combining their units:
-// 4 'g' by 2 'm' is 2 'g.m-1'.
+// 4 'g' by 2 'm' is 2 'g/m'.
 func (q Quantity) DivideQuantity(other Quantity) (Quantity, error) {
 	if other.value.IsZero() {
 		return Quantity{}, ErrDivideByZero

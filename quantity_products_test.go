@@ -20,17 +20,16 @@ func TestQuantityProductsAreExact(t *testing.T) {
 		{"9007199254740993 'mg' * 1 'h'", "9007199254740993 'mg.h'"},
 		{"1 'm' / 3 'cm'", "33.3333333333333333 '1'"},
 		{"-1 'm' / 3 'cm'", "-33.3333333333333333 '1'"},
-		{"2 'm' / 3 's'", "0.6666666666666667 'm.s-1'"},
+		{"2 'm' / 3 's'", "0.6666666666666667 'm/s'"},
 		{"1 'g' * 1 'mg'", "1000 'mg2'"},
 		{"2 'cm' * 2 'm'", "400 'cm2'"},
 		{"12 'cm2' / 3 'cm'", "4 'cm'"},
 		{"2.50 'mg' * 2 'h'", "5 'mg.h'"},
 		// La biblioteca no junta unidades distintas
-		{"1 'h' * 1 '/d'", "1 'h.d-1'"},
-		// m1001 is past the largest exponent, so the result stays in the
-		// canonical unit: 1/3600 does not end, and a product goes to 34 places
-		{"1 'm999/h' * 1 'm2'", "0.0002777777777777777777777777777778 'm1001.s-1'"},
-		{"1 'm999/h' / 1 '/m2'", "0.0002777777777777778 'm1001.s-1'"},
+		{"1 'h' * 1 '/d'", "1 'h/d'"},
+		// m1001 is past the largest exponent, and the unit cannot be written
+		{"1 'm999/h' * 1 'm2'", "EMPTY"},
+		{"1 'm999/h' / 1 '/m2'", "EMPTY"},
 		{"2 'mg' / 0 'h'", "EMPTY"},
 		{"2 'mg' * 1 'year'", "EMPTY"},
 		{"2 'Cel' * 1 'm'", "EMPTY"},

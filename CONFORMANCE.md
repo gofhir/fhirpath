@@ -810,14 +810,15 @@ cases are written to 2.0.0, and the question stays open.
 
 Units cost the operators more than they did: `+` and `-` between two units
 convert one of each unit to the other's to find the finer before converting
-an operand, and `*` and `/` check each unit for a special one first. Numbers, which constraints compute with, take
+an operand, and `*` and `/` divide each unit by itself first, which refuses a
+special or an invalid one. Numbers, which constraints compute with, take
 none of this.
 
 Three decisions taken with the maintainer, each by rule 1:
 
 - A number beside a quantity in arithmetic is a quantity of unit `'1'`,
-  `2 + 2 '1'` is `4 '1'` and `60 / 1 's'` is `60 's-1'`, 3.0.0's `60 '/s'`, as fhirpath.js
-  answers and 3.0.0's own examples read it; the Java engine raises an error.
+  `2 + 2 '1'` is `4 '1'` and `60 / 1 's'` is `60 '/s'`, as 3.0.0 writes it and
+  fhirpath.js answers, in its own notation; the Java engine raises an error.
   Up to 1.15.0 only comparison converted.
 - `round()` with a negative precision rounds left of the point,
   `15.round(-1)` is `20`, as fhirpath.js and the Java engine both answer,
@@ -835,10 +836,8 @@ Those written for 3.0.0's Long, built with `toLong()`, pass since the
 conversions area made it an alias of `toInteger()`.
 `*` and `/` between quantities gave UCUM's base units, `12 'cm' * 3 'cm'` as
 `0.0036 'm2'`, where 2.0.0's own examples give `36 'cm2'` and `4.0 'cm'`. The
-unit comes from `gofhir/ucum`, which from 4.3.0 writes a product in the
-operands' own units: the same atom adds its exponents, and written with two
-prefixes it takes the finer, so `2 'cm' * 2 'm'` is `400 'cm2'`. Both
-references give a base unit.
+unit is now written in the operands' own units, by the rule under
+[The unit of a product and a quotient](#the-unit-of-a-product-and-a-quotient).
 
 Of the results where this engine alone differs from both references, most
 are checks of a computed value's type, `(1 + 2) is Integer`, on which the two
@@ -2061,8 +2060,9 @@ references agree and stated as policies where they do not (FP-12, FP-15, plan
   from the 3.0.0 examples.
 
 A Quantity multiplied or divided by a Quantity in other units than `'1'` is exact
-too (FP-39, plan 048, #314): the unit is the UCUM library's and the factor between
-the units is rational. A quotient that does not end is written to 16 places, and a
+too (FP-39, plan 048, #314): the factor between the units is rational, and the
+unit is the one of [The unit of a product and a quotient](#the-unit-of-a-product-and-a-quotient).
+A quotient that does not end is written to 16 places, and a
 product that does not end to 34, as a conversion; a small one to as many as keep 16
 significant digits.
 
@@ -4293,6 +4293,44 @@ any other jar unless run with `-java-unpinned`, whose answers are marked
 | `.as(FHIR.Quantity)` and `.ofType(FHIR.Quantity)` of a System quantity: `(5 'mg').as(FHIR.Quantity)` | the quantity, kept | empty, as fhirpath.js answers | A System value is no FHIR type, as `'abc'` is no `FHIR.string`; the same namespace rule `is()` follows. Plan 036 (D2) |
 | `Observation.value.ofType(System.Quantity)` over a FHIR Quantity, in any unit; an Age or Duration likewise | empty | empty, as the validator answers; fhirpath.js 5.2.0 keeps a Quantity and drops an Age with a model (JS-14) | Not a divergence from the validator but a row for fhirpath.js, which keeps a Quantity (observed in R4 and R5). The R6 build states the primitive case (`ofType(System.String)` of FHIR strings is `{}`, "as these are not System.String values", FHIR-53948) and that conversion applies only where a System primitive type is required; reading a type filter over a FHIR Quantity the same way is inferred, the chosen reading, not stated, and for R4, R4B and R5 not an HL7 ruling. Plan 037 |
 | `ofType(System.X)` over a FHIR primitive: `Patient.name.given.ofType(System.String)`, `Patient.birthDate.ofType(System.DateTime)`, `Patient.telecom.rank.ofType(System.Integer)` | empty | the primitive, by the version's conversion table, as plan 017 did (JS-15) | Reading choice for R4, R4B and R5: R5's "both of the following are valid" states no result, and the R6 build (FHIR-53948, f9c7a1c) answers `Patient.name.given.ofType(System.String)` with `{}`, "as these are not System.String values". The validator answers so too. fhirpath.js's answer is a divergence from the chosen reading, not a defect against the published R5 text. Plan 038 |
+
+## The unit of a product and a quotient
+
+The text, "Quantity multiplication and division" (FHIR-58137, HL7/FHIRPath#32,
+merged and not yet published, for 3.1.0), gives three rules (plan 053, #319):
+
+1. Where the complete units are commensurable, the values are converted to the
+   finer of the two, or to the left one where the factor between them is 1:
+   `1 '/m' * 1 '/cm'` is `100 '/m2'`, `1 'km/g' * 1 'm/mg'` is `1 'km2/g2'`,
+   `7 'kcal' / 3 'kJ'` is `9.7626666666666667 '1'`.
+2. The exponents of matching unit atoms are added, or subtracted, and where no
+   atom is left the unit is `'1'`. Units that are not commensurable as a whole
+   keep their atoms as written: `10 'mg/mL' * 5 'L'` is `50 'mg.L/mL'`, and
+   `120 'm' / 60 's'` is `2 'm/s'`.
+3. The values are multiplied or divided after that conversion.
+
+A special unit, `Cel/min` too, and an invalid one give empty, but multiplied by
+an operand in `'1'`, or divided by one, which only scales them (below):
+`2 * 3 'Cel'` is `6 'Cel'`, and `2 / 3 'Cel'` is empty. UCUM decides what
+is commensurable: `mol` is a number, so `50 '%' * 2 'mol'` is
+`6022140760000000000000000000 '%2'`, and an arbitrary unit such as `[IU]` is
+commensurable with no other.
+
+Not in the text, and taken from `gofhir/ucum`'s composition: several
+denominators are written `mg/(kg.d)`, annotations do not survive
+(`10 '{score}' / 2 'h'` is `5 '/h'`), and a number of a unit that is left with
+no atom goes into the value (`1 '2.m' * 1 '/m'` is `2 '1'`).
+
+**A decision of ours, not the text: an operand in `'1'` is a number that
+scales.** Rule 1, by the letter, converts `'1'` and a unit commensurable with
+it, `%`, `mol` or `{tablet}`, to the finer: `50 '%' / 2` would be `0.25 '1'`,
+`2 '1' * 50 '%'` would be `10000 '%2'` and `1 / 4 'mmol'` a number in `'1'`.
+The note under `*` says of a number beside a quantity that the result has "the
+same unit as the Quantity argument", and nothing of `/` or of a written `'1'`.
+This engine reads the note for both operators, on both sides: `25 '%'`,
+`100 '%'` and `0.25 '/mmol'`, as it did. With any other unit the two readings
+agree, but for a unit that is not reduced, which is left as written:
+`6 'm.s/s' / 2` is `3 'm.s/s'`. It changes if HL7 answers otherwise.
 
 ## Decisions taken where the specification is silent
 

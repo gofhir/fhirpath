@@ -268,8 +268,8 @@ var (
 // maxFactors bounds how many unit pairs Factor remembers.
 const maxFactors = 4096
 
-// maxFactorBits es lo más que mide un factor que guarda keepCombined: el de
-// [pi]1000 por [IU] ocupa 50 KB, y la misma unidad con otras anotaciones
+// maxFactorBits es lo más que mide un factor que guardan Factor y combined: el
+// de [pi]1000 en % ocupa 50 KB, y la misma unidad con otras anotaciones
 // llenaría la caché.
 const maxFactorBits = 4096
 
@@ -319,14 +319,17 @@ func Factor(from, to string) (*big.Rat, error) {
 	if err != nil && !NotLinear(err) {
 		return nil, err
 	}
-	// A place is taken before the pair is stored, so that callers at once
-	// cannot overshoot the bound
-	if factorCount.Add(1) <= maxFactors {
-		if _, loaded := factors.LoadOrStore(key, foundFactor{factor: factor, err: err}); loaded {
+	// A pair with no factor has none to measure: its error is kept
+	if factor == nil || ratBits(factor) <= maxFactorBits {
+		// A place is taken before the pair is stored, so that callers at once
+		// cannot overshoot the bound
+		if factorCount.Add(1) <= maxFactors {
+			if _, loaded := factors.LoadOrStore(key, foundFactor{factor: factor, err: err}); loaded {
+				factorCount.Add(-1)
+			}
+		} else {
 			factorCount.Add(-1)
 		}
-	} else {
-		factorCount.Add(-1)
 	}
 	return factor, err
 }
@@ -472,7 +475,7 @@ func Multiply(leftValue decimal.Decimal, leftUnit string, rightValue decimal.Dec
 }
 
 // Divide divides one quantity by another, returning the value and the unit of
-// the quotient — 4 'g' by 2 'm' is 2 'g.m-1'. Un cociente que no termina va a
+// the quotient — 4 'g' by 2 'm' is 2 'g/m'. Un cociente que no termina va a
 // places lugares, o a más si es pequeño (significant).
 func Divide(leftValue decimal.Decimal, leftUnit string, rightValue decimal.Decimal, rightUnit string, places int32) (decimal.Decimal, string, error) {
 	if rightValue.IsZero() {
@@ -516,9 +519,11 @@ func significant(r *big.Rat, places int32) (decimal.Decimal, error) {
 }
 
 // combined returns the unit of the product or quotient of two units and the
-// exact factor between the values and it (plan 048): the canonical value of 1
-// left unit times, or over, that of 1 right unit, over that of 1 of the result.
-// The factor is shared and must not be modified.
+// exact factor by which the product or quotient of the values is multiplied
+// (plan 053, FHIRPath "Quantity multiplication and division"): commensurable
+// units are read in the finer of the two, the left one on a tie, and the atoms
+// of the units are added or subtracted. The factor is shared and must not be
+// modified.
 func combined(kind pairKind, left, right string) (string, *big.Rat, error) {
 	key := pairKey{kind: kind, from: left, to: right}
 	if found, ok := factors.Load(key); ok {
@@ -529,48 +534,79 @@ func combined(kind pairKind, left, right string) (string, *big.Rat, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	// Una escala con desplazamiento no tiene factor: 2 'Cel' no es dos veces 1 'Cel'
-	if Special(left) || Special(right) {
-		return "", nil, fmt.Errorf("%w: %s and %s", ucumlib.ErrNotLinear, left, right)
+	composer, ok := svc.(ucumlib.UnitComposer)
+	if !ok {
+		return "", nil, errors.New("ucum: the service does not compose units")
 	}
-	// La unidad es la de la biblioteca, que rechaza los códigos que no conoce;
-	// su valor, en float64, no se usa
-	combine := svc.Multiply
+	// Divided by itself a unit is '1', unless it is invalid or has a special
+	// atom, Cel/min too. Asked before converting, which could replace it
+	for _, unit := range []string{left, right} {
+		if _, invalid := composer.ComposeQuotient(unit, unit); invalid != nil {
+			return "", nil, invalid
+		}
+	}
+	from, to, factor, err := commensurate(svc, kind, left, right)
+	if err != nil {
+		return "", nil, err
+	}
+	compose := composer.ComposeProduct
 	if kind == quotientKind {
-		combine = svc.Divide
+		compose = composer.ComposeQuotient
 	}
-	result, err := combine(ucumlib.Pair{Value: 1, Code: left}, ucumlib.Pair{Value: 1, Code: right})
+	unit, err := compose(from, to)
 	if err != nil {
 		return "", nil, err
 	}
-	factor, _, err := CanonicalRat(big.NewRat(1, 1), left)
-	if err != nil {
-		return "", nil, err
+	// Where no atom is left a number of the units can be, '2' or '/100': it is
+	// part of the value, and the unit is '1'
+	if strings.Trim(unit, "0123456789./") == "" {
+		number, _, err := CanonicalRat(big.NewRat(1, 1), unit)
+		if err != nil {
+			return "", nil, err
+		}
+		factor, unit = new(big.Rat).Mul(factor, number), one
 	}
-	other, _, err := CanonicalRat(big.NewRat(1, 1), right)
-	if err != nil {
-		return "", nil, err
-	}
-	switch {
-	case kind != quotientKind:
-		factor.Mul(factor, other)
-	case other.Sign() == 0:
-		return "", nil, fmt.Errorf("division by the unit %q, worth zero", right)
-	default:
-		factor.Quo(factor, other)
-	}
-	// Un código que la biblioteca no vuelve a leer, un exponente sobre su
-	// máximo, es la unidad canónica, que vale 1
-	if scale, _, err := CanonicalRat(big.NewRat(1, 1), result.Code); err == nil && scale.Sign() != 0 {
-		factor.Quo(factor, scale)
-	}
-	keepCombined(key, foundFactor{factor: factor, unit: result.Code})
-	return result.Code, factor, nil
+	keepCombined(key, foundFactor{factor: factor, unit: unit})
+	return unit, factor, nil
 }
+
+// commensurate gives the units the two operands of a product or a quotient are
+// read in and the factor that reading puts on their values: the finer of the
+// two for both where they are commensurable, and each its own where not.
+func commensurate(svc ucumlib.ExactService, kind pairKind, left, right string) (from, to string, factor *big.Rat, err error) {
+	from, to, factor = left, right, big.NewRat(1, 1)
+	// A unit '1' is a number that scales the other, and nothing is converted
+	if left == one || right == one {
+		return from, to, factor, nil
+	}
+	commensurable, err := svc.IsComparable(left, right)
+	if err != nil || !commensurable {
+		return from, to, factor, err
+	}
+	// How much of right one left is: above 1, right is the finer
+	f, err := Factor(left, right)
+	if err != nil {
+		return from, to, nil, err
+	}
+	finer := f.Cmp(factor)
+	if finer > 0 {
+		from = right
+	} else {
+		to = left
+	}
+	// A product converts whichever is not the finer, by f or by 1/f
+	if kind == productKind && finer < 0 {
+		return from, to, new(big.Rat).Inv(f), nil
+	}
+	return from, to, f, nil
+}
+
+// one is UCUM's unit of a number.
+const one = "1"
 
 // keepCombined guarda lo que combined halló, si cabe en las dos cotas.
 func keepCombined(key pairKey, found foundFactor) {
-	if found.factor.Num().BitLen()+found.factor.Denom().BitLen() > maxFactorBits {
+	if ratBits(found.factor) > maxFactorBits {
 		return
 	}
 	if factorCount.Add(1) > maxFactors {

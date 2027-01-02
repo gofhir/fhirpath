@@ -41,6 +41,9 @@ Arithmetic operators work on `Integer`, `Decimal`, and (where noted) `Quantity`,
 60 's' + 2 minutes    --> 180 seconds   (a calendar and a UCUM duration: calendar units)
 12 'cm' * 3 'cm'      --> 36 'cm2'      (the operands' own units)
 12 'cm2' / 3 'cm'     --> 4 'cm'
+2 'm' * 3 'cm'        --> 600 'cm2'     (commensurable: read in the finer unit)
+10 'mg/mL' * 5 'L'    --> 50 'mg.L/mL'  (not commensurable: composed as written)
+120 'm' / 60 's'      --> 2 'm/s'
 2 + 2 '1'             --> 4 '1'         (a number beside a quantity has the unit '1')
 ```
 

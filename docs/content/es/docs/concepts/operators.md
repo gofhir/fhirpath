@@ -41,6 +41,9 @@ Los operadores aritméticos trabajan con valores `Integer`, `Decimal` y (donde s
 60 's' + 2 minutes    --> 180 seconds   (una duración de calendario y una UCUM: unidades de calendario)
 12 'cm' * 3 'cm'      --> 36 'cm2'      (las unidades de los propios operandos)
 12 'cm2' / 3 'cm'     --> 4 'cm'
+2 'm' * 3 'cm'        --> 600 'cm2'     (conmensurables: se leen en la unidad más fina)
+10 'mg/mL' * 5 'L'    --> 50 'mg.L/mL'  (no conmensurables: se componen como están escritas)
+120 'm' / 60 's'      --> 2 'm/s'
 2 + 2 '1'             --> 4 '1'         (un número junto a una cantidad tiene la unidad '1')
 ```
 
