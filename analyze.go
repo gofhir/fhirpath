@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gofhir/fhirpath/internal/treetext"
+	"github.com/antlr4-go/antlr/v4"
+
+	"github.com/gofhir/fhirpath/eval"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -32,6 +34,13 @@ const unknownType = ""
 // elección que lo empieza: un nombre de elemento tiene a lo más 64 caracteres
 // (eld-19), 256 bytes en UTF-8.
 const maxChoiceBaseBytes = 256
+
+// Las funciones que se nombran en más de una regla.
+const (
+	repeatFunction    = "repeat"
+	repeatAllFunction = "repeatAll"
+	aggregateFunction = "aggregate"
+)
 
 // AnalysisError reports an expression that cannot be valid against the model.
 type AnalysisError struct {
@@ -113,7 +122,7 @@ func (a *analyzer) expression(node grammar.IExpressionContext, contextType strin
 		// as narrows to the type it names, which is what the rest of the
 		// expression then navigates from
 		if specifier := expr.TypeSpecifier(); specifier != nil {
-			return specifiedType(treetext.Of(specifier)), nil
+			return specifiedType(specifier), nil
 		}
 		return unknownType, nil
 	}
@@ -147,7 +156,7 @@ func (a *analyzer) invocationExpression(expr *grammar.InvocationExpressionContex
 
 	// A positional read of what precedes it, when that has no defined order
 	if call, ok := expr.Invocation().(*grammar.FunctionInvocationContext); ok {
-		reader := strings.Trim(call.Function().Identifier().GetText(), "`")
+		reader := eval.UnquoteName(call.Function().Identifier().GetText())
 		if orderDependentFunctions[reader] {
 			if err := a.checkOrderDependence(expr.Expression(), reader+"()"); err != nil {
 				return unknownType, err
@@ -256,7 +265,7 @@ func (a *analyzer) literalType(node grammar.ILiteralContext) string {
 func (a *analyzer) invocation(node grammar.IInvocationContext, inputType, contextType string) (string, error) {
 	switch inv := node.(type) {
 	case *grammar.MemberInvocationContext:
-		return a.member(inv.Identifier().GetText(), inputType)
+		return a.member(eval.UnquoteName(inv.Identifier().GetText()), inputType)
 
 	case *grammar.FunctionInvocationContext:
 		result, err := a.function(inv.Function(), inputType, contextType)
@@ -275,8 +284,6 @@ func (a *analyzer) invocation(node grammar.IInvocationContext, inputType, contex
 
 // member checks one step of navigation and returns the type it lands on.
 func (a *analyzer) member(name, inputType string) (string, error) {
-	name = strings.Trim(name, "`")
-
 	// Nothing to check against
 	if inputType == unknownType {
 		return unknownType, nil
@@ -449,10 +456,10 @@ func (a *analyzer) modelDescribes(typeName string) bool {
 // question that has no answer — the suite marks Patient.children().skip(1)
 // invalid for this reason.
 var unorderedFunctions = map[string]bool{
-	"children":    true,
-	"descendants": true,
-	"repeat":      true,
-	"repeatAll":   true,
+	"children":        true,
+	"descendants":     true,
+	repeatFunction:    true,
+	repeatAllFunction: true,
 }
 
 // orderDependentFunctions read a collection by position.
@@ -463,7 +470,7 @@ var orderDependentFunctions = map[string]bool{
 
 // function walks a call and returns the type of its result.
 func (a *analyzer) function(node grammar.IFunctionContext, inputType, contextType string) (string, error) {
-	name := strings.Trim(node.Identifier().GetText(), "`")
+	name := eval.UnquoteName(node.Identifier().GetText())
 	args := functionArguments(node)
 
 	if err := a.checkFunctionArguments(name, args, inputType, contextType); err != nil {
@@ -485,7 +492,7 @@ func (a *analyzer) function(node grammar.IFunctionContext, inputType, contextTyp
 	// A type is named in the call, and the result takes it
 	case "ofType", "as":
 		if len(args) == 1 {
-			return specifiedType(treetext.Of(args[0])), nil
+			return specifiedType(args[0]), nil
 		}
 		return unknownType, nil
 
@@ -516,8 +523,8 @@ func (a *analyzer) function(node grammar.IFunctionContext, inputType, contextTyp
 		return systemValue(types.TypeNameTime), nil
 
 	// resolve() lands on whatever the reference points at
-	case "resolve", "extension", "select", "repeat", "repeatAll",
-		"children", "descendants", "iif", "aggregate", "defineVariable":
+	case "resolve", "extension", "select", repeatFunction, repeatAllFunction,
+		"children", "descendants", "iif", aggregateFunction, "defineVariable":
 		return unknownType, nil
 	}
 
@@ -537,8 +544,8 @@ func systemValue(typeName string) string {
 
 // specifiedType is the type a type specifier names, as the model knows it:
 // without its namespace or the backticks that delimit its parts.
-func specifiedType(specifier string) string {
-	name := strings.ReplaceAll(specifier, "`", "")
+func specifiedType(specifier antlr.Tree) string {
+	name := eval.QualifiedName(specifier)
 	name = strings.TrimPrefix(name, "FHIR.")
 	return strings.TrimPrefix(name, systemPrefix)
 }
@@ -558,7 +565,7 @@ func functionArguments(node grammar.IFunctionContext) []grammar.IExpressionConte
 // Patient.name.where(use = 'official'), use belongs to HumanName.
 var scopedFunctions = map[string]bool{
 	"where": true, "select": true, "all": true, "exists": true,
-	"repeat": true, "repeatAll": true, "aggregate": true, "sort": true,
+	repeatFunction: true, repeatAllFunction: true, aggregateFunction: true, "sort": true,
 	"iif": true, "defineVariable": true, "trace": true,
 }
 
@@ -600,7 +607,7 @@ func (a *analyzer) checkFunctionArguments(name string, args []grammar.IExpressio
 	// aggregate()'s init is read on the outer context, not on each item
 	for i, arg := range args {
 		scope, path := argumentScope, argumentPath
-		if name == "aggregate" && i == 1 {
+		if name == aggregateFunction && i == 1 {
 			scope, path = contextType, callerPath
 		}
 		a.path = path
@@ -660,7 +667,7 @@ func trailingFunctionName(node grammar.IExpressionContext) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strings.Trim(call.Function().Identifier().GetText(), "`"), true
+	return eval.UnquoteName(call.Function().Identifier().GetText()), true
 }
 
 // countUnionItems counts the operands of a union that provably yield an item.

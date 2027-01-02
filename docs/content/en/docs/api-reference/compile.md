@@ -251,6 +251,42 @@ fmt.Println(expr.String()) // Patient.name.family
 
 ---
 
+### Expression.Calls
+
+Returns the functions the expression calls, at any depth and in source order, including those an evaluation would skip. Nothing is evaluated and the registry is not read.
+
+```go
+func (e *Expression) Calls() []Call
+
+type Call struct {
+    Name      string   // delimiters removed, escapes decoded
+    Receivers []string // variables, without "%", the input may come from
+}
+```
+
+`Receivers` is conservative: it can name a variable the input does not come from. It omits none the input may come from, as far as the expression writes it; what a registered function does to the context by itself, or what `resolve()` reads from contained resources, is not in the expression.
+
+**Example:** report every `resolve()`, and each `read()` whose input may come from `%server`.
+
+```go
+expr := fhirpath.MustCompile("%server.select(read('Patient', '1')) | resolve()")
+
+for _, call := range expr.Calls() {
+    fmt.Println(call.Name, call.Receivers)
+}
+// select [server]
+// read [server]
+// resolve []
+
+for _, call := range expr.Calls() {
+    if call.Name == "resolve" || call.Name == "read" && slices.Contains(call.Receivers, "server") {
+        fmt.Println("not allowed:", call.Name)
+    }
+}
+```
+
+---
+
 ## Compile Once, Evaluate Many
 
 The recommended pattern for production code is to compile expressions at package initialization time and reuse them throughout the application lifetime:

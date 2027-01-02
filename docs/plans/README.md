@@ -1,8 +1,7 @@
 # Resume point
 
-- **Active increments, in parallel by the user's decision, a worktree each:** 051 (#294,
-  `memberof-input-type`) merges with the PR that carries this line. 052 (#320, `expression-calls`):
-  reviewed, brought up to v1.17.1, waits for its last mutants and `make check`. Approved by the user
+- **Active increments, in parallel by the user's decision, a worktree each:** 052 (#320,
+  `expression-calls`) merges with the PR that carries this line. Approved by the user
   2027-01-02, to implement: 055 (#322, `valueless-type-operations`, option A2), 056 (#301,
   `checked-json-entry`, `ParseDocument`), 057 (#300, `corpus-growth-verdict`, the small script), and
   054 (#283, `primitive-element-path`), after #326 is fixed. Each plan is in its own branch.
@@ -19,6 +18,7 @@
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #249; the error R4 asks of `memberOf()` of a string and a value set of several
   code systems (051). CONFORMANCE.md has nine sections twice: to be fixed apart.
+- **Merged:** 051 (#294, `memberOf()` tells the service what its input is) 2027-01-02 (PR #327).
 - **Merged:** #323 (plan 050, `htmlChecks()` of a string, #248) and #324 (bounds on the nesting and
   depth of an expression) 2027-01-02; v1.17.1.
 - **Merged:** #318 (plan 049, comparing objects by their elements; numbers past int64) 2026-12-31 as

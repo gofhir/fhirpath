@@ -13,7 +13,6 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/gofhir/fhirpath/internal/treetext"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -780,9 +779,9 @@ func (e *Evaluator) VisitExternalConstantTerm(ctx *grammar.ExternalConstantTermC
 func (e *Evaluator) VisitExternalConstant(ctx *grammar.ExternalConstantContext) interface{} {
 	var name string
 	if ctx.Identifier() != nil {
-		name = stripBackticks(ctx.Identifier().GetText())
+		name = UnquoteName(ctx.Identifier().GetText())
 	} else if ctx.STRING() != nil {
-		name = unquoteString(ctx.STRING().GetText())
+		name = UnquoteName(ctx.STRING().GetText())
 	}
 
 	if value, ok := e.ctx.GetVariable(name); ok {
@@ -912,7 +911,7 @@ func (e *Evaluator) VisitQuantityLiteral(ctx *grammar.QuantityLiteralContext) in
 
 // VisitMemberInvocation visits a member access.
 func (e *Evaluator) VisitMemberInvocation(ctx *grammar.MemberInvocationContext) interface{} {
-	name := stripBackticks(ctx.Identifier().GetText())
+	name := UnquoteName(ctx.Identifier().GetText())
 	result, err := e.navigateMember(e.ctx.This(), name, true)
 	if err != nil {
 		return err
@@ -1641,25 +1640,6 @@ func isTypeArg(typeArgs []int, index int) bool {
 		}
 	}
 	return false
-}
-
-// stripDelimiters removes the backticks around a delimited identifier, in each
-// part of a qualified name.
-//
-// The grammar admits DELIMITEDIDENTIFIER wherever it admits IDENTIFIER, which is
-// what lets a type whose name collides with a keyword be written at all. The
-// backticks are how the name is escaped, not part of it: FHIR.`Patient` names
-// the same type as FHIR.Patient.
-func stripDelimiters(name string) string {
-	if !strings.Contains(name, "`") {
-		return name
-	}
-
-	parts := strings.Split(name, ".")
-	for i, part := range parts {
-		parts[i] = strings.Trim(part, "`")
-	}
-	return strings.Join(parts, ".")
 }
 
 // evaluateOfType evaluates ofType() function - filters collection by type.
@@ -2592,7 +2572,7 @@ func (e *Evaluator) VisitTypeExpression(ctx *grammar.TypeExpressionContext) inte
 	leftCol := left.(types.Collection)
 
 	return e.applyTypeOperator(leftCol,
-		ctx.GetChild(1).(antlr.TerminalNode).GetText(), stripDelimiters(treetext.Of(ctx.TypeSpecifier())))
+		ctx.GetChild(1).(antlr.TerminalNode).GetText(), QualifiedName(ctx.TypeSpecifier()))
 }
 
 // applyTypeOperator applies the 'is' and 'as' operators.
@@ -3421,11 +3401,39 @@ func lowSurrogateAt(runes []rune, at int) (rune, bool) {
 	return rune(code), true
 }
 
-// stripBackticks removes backtick delimiters from delimited identifiers.
-// FHIRPath allows backticks for identifiers with special characters: `PID-1`
-func stripBackticks(s string) string {
-	if len(s) >= 2 && s[0] == '`' && s[len(s)-1] == '`' {
-		return s[1 : len(s)-1]
+// UnquoteName returns the name a token writes: an identifier as it is, a
+// delimited identifier or a string without its delimiters and with its escape
+// sequences decoded.
+func UnquoteName(token string) string {
+	// "FHIRPath escape sequences for strings also work for delimited
+	// identifiers" (Identifiers)
+	if strings.HasPrefix(token, "`") || strings.HasPrefix(token, "'") {
+		return unquoteString(token)
 	}
-	return s
+	return token
+}
+
+// QualifiedName returns the text of a tree that names a type, as a type
+// specifier or a type argument does, with each delimited identifier read as
+// UnquoteName reads it.
+func QualifiedName(tree antlr.Tree) string {
+	var name strings.Builder
+	writeName(&name, tree)
+	return name.String()
+}
+
+// writeName escribe en name cada terminal del árbol. Se lee del árbol y no se
+// corta el texto en los puntos: una parte delimitada puede contener uno.
+func writeName(name *strings.Builder, tree antlr.Tree) {
+	if leaf, ok := tree.(antlr.TerminalNode); ok {
+		text := leaf.GetText()
+		if strings.HasPrefix(text, "`") {
+			text = UnquoteName(text)
+		}
+		name.WriteString(text)
+		return
+	}
+	for _, child := range tree.GetChildren() {
+		writeName(name, child)
+	}
 }
