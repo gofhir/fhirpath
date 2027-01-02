@@ -9,7 +9,7 @@ Esta guía te llevará paso a paso por la instalación de la biblioteca, la ejec
 
 ## Requisitos Previos
 
-- **Go 1.23** o posterior.
+- **Go 1.26** o posterior.
 - Un módulo Go (`go.mod`) en tu proyecto. Si aún no tienes uno, ejecuta `go mod init <tu-modulo>`.
 
 ## Instalación

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/shopspring/decimal"
+
+	ucumlib "github.com/gofhir/ucum/v4"
 )
 
 // forgetFactors empties what Factor and Step remember, so that a test sees
@@ -145,5 +147,97 @@ func TestALogarithmicConversionPastTheSmallestDecimalUnderflows(t *testing.T) {
 	}
 	if got, err := Convert(decimal.NewFromInt(1), "1", "B"); err != nil || !got.IsZero() {
 		t.Errorf("1 in B = %v, %v, want 0 (log10 of 1)", got, err)
+	}
+}
+
+// A value float64 cannot hold is lost above or below. Above is ErrNotFinite, as
+// an infinite value is: ~ reads ErrUnderflow as a small value. Below, and not
+// resolved by the shift by powers of ten, is ErrUnderflow and never 0
+func TestALogarithmicValueBeyondFloat64(t *testing.T) {
+	for _, tc := range []struct {
+		value    string
+		from, to string
+		want     error
+	}{
+		{"400", "B", "1", ErrNotFinite},
+		{"4000", "dB", "1", ErrNotFinite},
+		{"-400", "[pH]", "mol/L", ErrNotFinite},
+		{"1e200", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", ErrNotFinite},
+		{"-4000", "dB", "1", ErrUnderflow},
+		{"4000", "[pH]", "mol/L", ErrUnderflow},
+		{"1e-200", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", ErrUnderflow},
+		// Nothing between the value and zero fits, and what does is farther away:
+		// 10^309, 10^2999, and 10^-330 whose double, 10^-260, fits
+		{"-1", "B", "10*-310", ErrNotFinite},
+		{"1", "B", "10*-1000.10*-1000.10*-1000", ErrNotFinite},
+		{"-1", "B", "10*-1000.10*-1000.10*-1000", ErrNotFinite},
+		{"400", "B", "10*-310", ErrNotFinite},
+		{"-70", "[pH]", "10*400.mol/L", ErrUnderflow},
+		// Nor does the canonical unit hold it: 10^400 and 10^-600
+		{"-400", "B", "10*-800", ErrNotFinite},
+		{"400", "B", "10*1000", ErrUnderflow},
+		// Into a special unit: 10^500 and 10^-500
+		{"1", "10*1000.m2/s4/Hz", "[m/s2/Hz^(1/2)]", ErrNotFinite},
+		{"1", "10*-1000.m2/s4/Hz", "[m/s2/Hz^(1/2)]", ErrUnderflow},
+		// Zero, or infinite, already as a float64
+		{"1e-400", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", ErrUnderflow},
+		{"1e-400", "dB", "B", ErrUnderflow},
+		{"-1e400", "B", "1", ErrUnderflow},
+		{"1e400", "B", "1", ErrNotFinite},
+		// Told from its exponent: as a number it is an integer of 10^9 digits
+		{"-1000000000", "B", "1", ErrUnderflow},
+	} {
+		got, err := Convert(decimal.RequireFromString(tc.value), tc.from, tc.to)
+		if !errors.Is(err, tc.want) {
+			t.Errorf("%s %s in %s = %v, %v; want %v", tc.value, tc.from, tc.to, got, err, tc.want)
+		}
+	}
+}
+
+// countingService counts the conversions through float64 a question takes
+type countingService struct {
+	ucumlib.ExactService
+	conversions int
+}
+
+func (c *countingService) Convert(value float64, from, to string) (float64, error) {
+	c.conversions++
+	return c.ExactService.Convert(value, from, to)
+}
+
+// The direction of a lost value is found in a few conversions whatever its
+// magnitude: an expression can write 1e308 'B', and halving it took two thousand
+func TestTheDirectionOfALostValueTakesFewConversions(t *testing.T) {
+	svc, err := exact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value    string
+		from, to string
+		below    bool
+	}{
+		{"1e308", "B", "1", false},
+		{"-1e308", "B", "1", true},
+		{"1e308", "[pH]", "mol/L", true},
+		{"-1e308", "[pH]", "mol/L", false},
+		{"1e308", "Np", "1", false},
+		{"-1e308", "Np", "1", true},
+		{"1e308", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", false},
+		{"1e-200", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", true},
+		{"5e-324", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", true},
+		// No point to read a direction from: out of the domain of a root, and zero
+		// and infinite already as a float64
+		{"-1e-200", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", true},
+		{"1e-400", "[m/s2/Hz^(1/2)]", "m2/s4/Hz", true},
+		{"-1e400", "B", "1", true},
+	} {
+		counting := &countingService{ExactService: svc}
+		if below := lostBelow(counting, decimal.RequireFromString(tc.value), tc.from, tc.to); below != tc.below {
+			t.Errorf("%s %s in %s: lost below is %v, want %v", tc.value, tc.from, tc.to, below, tc.below)
+		}
+		if counting.conversions > 30 {
+			t.Errorf("%s %s in %s took %d conversions, want at most 30", tc.value, tc.from, tc.to, counting.conversions)
+		}
 	}
 }

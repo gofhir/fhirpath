@@ -37,8 +37,8 @@ func TestQuantityProductsAreExact(t *testing.T) {
 		{"2 '[pH]' / 1 'm'", "EMPTY"},
 		{"2 'foo' * 1 'm'", "EMPTY"},
 		{"2 'm)/(s' * 1 'm'", "EMPTY"},
-		// La unidad '0' vale cero (FP-51)
-		{"2 'm' * 3 '0'", "0 'm'"},
+		// UCUM §8: el cero no es una unidad (FP-51)
+		{"2 'm' * 3 '0'", "EMPTY"},
 		{"2 'm' / 3 '0'", "EMPTY"},
 	}
 

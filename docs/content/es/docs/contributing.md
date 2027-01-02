@@ -12,7 +12,7 @@ Gracias por su interés en contribuir a FHIRPath Go! Esta guía cubre todo lo qu
 
 ### Prerequisitos
 
-- **Go 1.23 o posterior** -- la versión mínima especificada en `go.mod`
+- **Go 1.26 o posterior** -- la versión mínima especificada en `go.mod`
 - **Git**
 - (Opcional) **golangci-lint** para ejecutar el linter localmente
 
