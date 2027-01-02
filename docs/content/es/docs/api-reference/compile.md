@@ -48,6 +48,17 @@ for _, patient := range patients {
 }
 ```
 
+### Límites
+
+El anidamiento y la profundidad están acotados, y una expresión que pasa cualquiera de los dos límites es un error corriente de `Compile`:
+
+| Límite | Qué cuenta | Error |
+|--------|------------|-------|
+| 256 niveles de anidamiento | Cada paréntesis, corchete o llave abierto, y cada signo que sigue a otro signo, contados sobre el texto | `expression nests more than 256 levels deep` |
+| 10000 nodos de profundidad | El árbol de sintaxis desde la raíz hasta una hoja, que una cadena de operadores, puntos o indexadores alcanza con unos 10000 eslabones | `expression is more than 10000 levels deep` |
+
+La especificación FHIRPath no fija ningún límite. El largo del texto no está limitado: si las expresiones vienen de terceros, acótelo antes de compilar. De los errores de sintaxis del parser se informa solo el primero; los del lexer, como un comentario sin cerrar, van antes y se informan juntos.
+
 ---
 
 ## MustCompile

@@ -955,6 +955,19 @@ The validator implements neither `sum()` nor `avg()`, and its `$index` in
 `aggregate()` answers what cannot all hold; see
 [Measured, and not followed](#measured-and-not-followed).
 
+## Limits on an expression
+
+Neither 2.0.0 nor 3.0.0 sets a limit on how deeply an expression nests or how
+long a chain it holds; a limit is an implementation's. This one bounds both:
+256 levels of nesting in the text, and 10000 nodes from the root of the parse
+tree to a leaf. Past either, `Compile` returns an error. The length of the text
+is the caller's to bound. `Analyze` looks for a choice element's name in the
+first 256 bytes of a name only: an element's name has at most 64 characters
+(`eld-19` of ElementDefinition), so under a model with longer ones
+`Analyze` may report such a name as a missing element, or not at all. A comment that is not closed is a
+syntax error that says so, and of the parser's syntax errors only the
+first is reported; the lexer's, which come before, are reported together.
+
 ## Static analysis
 
 A semantic fault is one that evaluation cannot see. `Patient.name.given1`

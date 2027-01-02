@@ -48,6 +48,17 @@ for _, patient := range patients {
 }
 ```
 
+### Limits
+
+Nesting and depth are bounded, and an expression past either limit is an ordinary error of `Compile`:
+
+| Limit | What counts | Error |
+|-------|-------------|-------|
+| 256 levels of nesting | Each open parenthesis, bracket or brace, and each sign that follows another sign, counted on the text | `expression nests more than 256 levels deep` |
+| 10000 nodes of depth | The parse tree from its root to a leaf, which a chain of operators, dots or indexers reaches at some 10000 links | `expression is more than 10000 levels deep` |
+
+The FHIRPath specification sets no limit. The length of the text is not limited: if expressions come from others, bound it before compiling. Of the parser's syntax errors only the first is reported; the lexer's, such as a comment that is not closed, come before and are reported together.
+
 ---
 
 ## MustCompile
