@@ -1239,6 +1239,14 @@ backticks that delimit a part, so ``1 is System.`Integer` `` was false. Now
 both forms answer alike, as fhirpath.js does; the Java engine answers ``is
 FHIR.`code` `` false on a code too (#188).
 
+A delimited identifier is read as a string is: "FHIRPath escape sequences for
+strings also work for delimited identifiers" (2.0.0 and 3.0.0, Identifiers). Up
+to 1.17.1 only its backticks were removed, so `` `\u0065mpty`() `` was an unknown
+function and `` `\u0061ctive` `` found nothing. They are decoded in members,
+functions, variables and type specifiers, in evaluation and in `Analyze`.
+fhirpath.js 5.2.0 decodes members and functions, and not ``%`\u0061` ``, which it
+looks up as written.
+
 ## What was wrong, and why nothing caught it
 
 Every one of these produced an answer rather than an error, which is why a corpus

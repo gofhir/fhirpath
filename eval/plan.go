@@ -3,7 +3,6 @@ package eval
 import (
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/gofhir/fhirpath/internal/treetext"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -96,7 +95,7 @@ func compileNavigation(tree antlr.ParseTree) (Node, bool) {
 		return compileExternalConstant(ctx), true
 
 	case *grammar.MemberInvocationContext:
-		name := stripBackticks(ctx.Identifier().GetText())
+		name := UnquoteName(ctx.Identifier().GetText())
 		return func(e *Evaluator) interface{} {
 			result, err := e.navigateMember(e.ctx.This(), name, true)
 			if err != nil {
@@ -167,7 +166,7 @@ func compileOperator(tree antlr.ParseTree) (Node, bool) {
 	case *grammar.TypeExpressionContext:
 		operand := Compile(ctx.Expression())
 		op := operatorOf(ctx)
-		typeName := stripDelimiters(treetext.Of(ctx.TypeSpecifier()))
+		typeName := QualifiedName(ctx.TypeSpecifier())
 		return func(e *Evaluator) interface{} {
 			result := operand(e)
 			if err, ok := result.(error); ok {
@@ -230,9 +229,9 @@ func operatorAt(ctx antlr.ParseTree, index int) string {
 func compileExternalConstant(ctx *grammar.ExternalConstantContext) Node {
 	var name string
 	if ctx.Identifier() != nil {
-		name = stripBackticks(ctx.Identifier().GetText())
+		name = UnquoteName(ctx.Identifier().GetText())
 	} else if ctx.STRING() != nil {
-		name = unquoteString(ctx.STRING().GetText())
+		name = UnquoteName(ctx.STRING().GetText())
 	}
 
 	// A parameterized FHIR constant resolves to the same URL every time.
@@ -267,7 +266,7 @@ func compileExternalConstant(ctx *grammar.ExternalConstantContext) Node {
 // hundred times.
 func compileFunction(ctx *grammar.FunctionInvocationContext) Node {
 	funcCtx := ctx.Function()
-	call := &compiledCall{name: stripBackticks(funcCtx.Identifier().GetText())}
+	call := &compiledCall{name: UnquoteName(funcCtx.Identifier().GetText())}
 
 	if paramList := funcCtx.ParamList(); paramList != nil {
 		call.argExprs = paramList.AllExpression()
@@ -294,7 +293,7 @@ func compileFunction(ctx *grammar.FunctionInvocationContext) Node {
 	switch call.name {
 	case "is", "as", "ofType":
 		if len(call.argExprs) > 0 {
-			call.typeName = stripDelimiters(treetext.Of(call.argExprs[0]))
+			call.typeName = QualifiedName(call.argExprs[0])
 		}
 	}
 
@@ -433,7 +432,7 @@ func (c *compiledCall) evalOrdinary(e *Evaluator, fn FuncDef) interface{} {
 		for i, arg := range c.args {
 			if isTypeArg(fn.TypeArgs, i) {
 				// The type name is taken as written rather than evaluated
-				evaluated[i] = types.Collection{types.NewString(stripDelimiters(treetext.Of(c.argExprs[i])))}
+				evaluated[i] = types.Collection{types.NewString(QualifiedName(c.argExprs[i]))}
 				continue
 			}
 

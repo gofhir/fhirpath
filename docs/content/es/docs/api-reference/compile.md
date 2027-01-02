@@ -251,6 +251,42 @@ fmt.Println(expr.String()) // Patient.name.family
 
 ---
 
+### Expression.Calls
+
+Devuelve las funciones que la expresión invoca, a cualquier profundidad y en orden de aparición, incluidas las que una evaluación saltaría. No se evalúa nada ni se consulta el registro.
+
+```go
+func (e *Expression) Calls() []Call
+
+type Call struct {
+    Name      string   // sin delimitadores y con los escapes decodificados
+    Receivers []string // variables, sin "%", de las que puede venir la entrada
+}
+```
+
+`Receivers` es conservador: puede nombrar una variable de la que la entrada no viene. No omite ninguna de la que la entrada pueda venir, según lo que escribe la expresión; lo que una función registrada hace por sí sola con el contexto, o lo que `resolve()` lee de los recursos contenidos, no está en la expresión.
+
+**Ejemplo:** informar todo `resolve()`, y cada `read()` cuya entrada pueda venir de `%server`.
+
+```go
+expr := fhirpath.MustCompile("%server.select(read('Patient', '1')) | resolve()")
+
+for _, call := range expr.Calls() {
+    fmt.Println(call.Name, call.Receivers)
+}
+// select [server]
+// read [server]
+// resolve []
+
+for _, call := range expr.Calls() {
+    if call.Name == "resolve" || call.Name == "read" && slices.Contains(call.Receivers, "server") {
+        fmt.Println("no permitido:", call.Name)
+    }
+}
+```
+
+---
+
 ## Compilar Una Vez, Evaluar Muchas
 
 El patrón recomendado para código de producción es compilar las expresiones en el momento de inicialización del paquete y reutilizarlas durante toda la vida de la aplicación:

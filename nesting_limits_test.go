@@ -18,7 +18,6 @@ import (
 
 	"github.com/gofhir/fhirpath/eval"
 	"github.com/gofhir/fhirpath/funcs"
-	"github.com/gofhir/fhirpath/internal/treetext"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -478,14 +477,16 @@ func TestAnalyzeLooksForAChoiceElementInTheStartOfAName(t *testing.T) {
 	}
 }
 
-func TestTypeTextIsWhatGetTextGives(t *testing.T) {
+// Sin identificadores delimitados, el nombre es el texto.
+func TestQualifiedNameIsWhatGetTextGives(t *testing.T) {
 	files, err := filepath.Glob("conformance/testdata/*/*.xml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no test files: %v", err)
 	}
 	var check func(expr string, tree antlr.Tree)
 	check = func(expr string, tree antlr.Tree) {
-		if got, want := treetext.Of(tree), tree.(antlr.ParseTree).GetText(); got != want {
+		want := tree.(antlr.ParseTree).GetText()
+		if got := eval.QualifiedName(tree); got != want && !strings.Contains(want, "`") {
 			t.Errorf("%q: %q, want %q", expr, got, want)
 		}
 		for _, child := range tree.GetChildren() {
