@@ -347,7 +347,7 @@ func Divide(left, right types.Value) (types.Value, error) {
 	if err := beyondOperand(left, right); err != nil {
 		return nil, err
 	}
-	// Quantity / Quantity combines the units: 4 'g' by 2 'm' is 2 'g.m-1'
+	// Quantity / Quantity combines the units: 4 'g' by 2 'm' is 2 'g/m'
 	if lq, rq, ok, err := bothQuantities(left, right); err != nil || ok {
 		if err != nil {
 			return nil, err
@@ -367,7 +367,7 @@ func Divide(left, right types.Value) (types.Value, error) {
 	}
 
 	// A number divided by a quantity is one of unit '1': 60 / 1 's' is
-	// 60 's-1', which 3.0.0 writes 60 '/s'
+	// 60 '/s'
 	if lq, rq, ok := numberAndQuantity(left, right); ok {
 		return lq.DivideQuantity(rq)
 	}

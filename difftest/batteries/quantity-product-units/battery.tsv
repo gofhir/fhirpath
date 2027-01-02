@@ -1,0 +1,93 @@
+# The unit of a Quantity product or quotient (#319, plan 053), over a bare Patient:
+# resource<TAB>expression<TAB>version.
+# Measured 2027-01-01 against fhirpath.js 5.2.0 and HL7 validator 6.10.2; this engine's answers are
+# written by hand in conformance/quantity_product_units_test.go. Differences, by class:
+#   - neither engine applies the rule and both write UCUM base units: the same quantity, another value
+#     and unit (cm*cm, /m*/cm, km/g*m/mg, cm2/cm, m/s, mg/d, mg/mL*L, [IU]/mL, L*dm3, {score}/h, rad*%);
+#   - the Java engine raises an error for a number beside a quantity (3*2 'cm', 60/1 's', 50 '%'/2);
+#   - mol with %: fhirpath.js answers 1 'mol' and Java a number; both are the quantity written here in '%2';
+#   - 1/4 'mmol': fhirpath.js converts to '1' (rule 1 by the letter), this engine keeps '/mmol' (D1);
+#   - 7 'kcal'/3 'kJ': Java answers 8.368, which is not the quotient, 9.76...;
+#   - 1 'm'/1 '100.m': Java answers 0.01 'm2', a wrong unit;
+#   - 1 'm999'*1 'm2': both write m1001, over UCUM's limit here; empty;
+#   - 2 '[IU]'*3 '[iU]': fhirpath.js is empty, Java answers 6 without a unit;
+#   - '0' is no unit (UCUM §8): fhirpath.js answers 6 'm', Java 0 'm';
+#   - 12 day*45 'm': empty by the text; Java converts the day.
+p.json	(12 'cm' * 3 'cm')	4.0.1
+p.json	(12 'cm' * 3 'cm')	5.0.0
+p.json	(3 'cm' * 12 'cm2')	4.0.1
+p.json	(3 'cm' * 12 'cm2')	5.0.0
+p.json	(10 'm/s' * 10 's')	4.0.1
+p.json	(10 'm/s' * 10 's')	5.0.0
+p.json	(3 * 2 'cm')	4.0.1
+p.json	(3 * 2 'cm')	5.0.0
+p.json	(2 'm' * 3 'cm')	4.0.1
+p.json	(2 'm' * 3 'cm')	5.0.0
+p.json	(1 '/m' * 1 '/cm')	4.0.1
+p.json	(1 '/m' * 1 '/cm')	5.0.0
+p.json	(1 '/cm' * 1 '/m')	4.0.1
+p.json	(1 '/cm' * 1 '/m')	5.0.0
+p.json	(1 'km/g' * 1 'm/mg')	4.0.1
+p.json	(1 'km/g' * 1 'm/mg')	5.0.0
+p.json	(1 'm/mg' * 1 'km/g')	4.0.1
+p.json	(1 'm/mg' * 1 'km/g')	5.0.0
+p.json	(12 'cm2' / 3 'cm')	4.0.1
+p.json	(12 'cm2' / 3 'cm')	5.0.0
+p.json	(120 'm' / 60 's')	4.0.1
+p.json	(120 'm' / 60 's')	5.0.0
+p.json	(60 / 1 's')	4.0.1
+p.json	(60 / 1 's')	5.0.0
+p.json	(60 's' / 2)	4.0.1
+p.json	(60 's' / 2)	5.0.0
+p.json	(5 'mg' / 1 'd')	4.0.1
+p.json	(5 'mg' / 1 'd')	5.0.0
+p.json	(4 'm' / 2 'cm')	4.0.1
+p.json	(4 'm' / 2 'cm')	5.0.0
+p.json	(1 '/m' / 1 '/cm')	4.0.1
+p.json	(1 '/m' / 1 '/cm')	5.0.0
+p.json	(1 '/cm' / 1 '/m')	4.0.1
+p.json	(1 '/cm' / 1 '/m')	5.0.0
+p.json	(1 'km/g' / 1 'm/mg')	4.0.1
+p.json	(1 'km/g' / 1 'm/mg')	5.0.0
+p.json	(10 'mg/mL' * 5 'L')	4.0.1
+p.json	(10 'mg/mL' * 5 'L')	5.0.0
+p.json	(1000 '[IU]' / 10 'mL')	4.0.1
+p.json	(1000 '[IU]' / 10 'mL')	5.0.0
+p.json	(7 'kcal' / 3 'kJ')	4.0.1
+p.json	(7 'kcal' / 3 'kJ')	5.0.0
+p.json	(1 'L' * 1 'dm3')	4.0.1
+p.json	(1 'L' * 1 'dm3')	5.0.0
+p.json	(1 'mg/kg' / 1 'd')	4.0.1
+p.json	(1 'mg/kg' / 1 'd')	5.0.0
+p.json	(1 / 4 'mmol')	4.0.1
+p.json	(1 / 4 'mmol')	5.0.0
+p.json	(50 '%' * 2 'mol')	4.0.1
+p.json	(50 '%' * 2 'mol')	5.0.0
+p.json	(1 'K/min' / 1 'Cel/min')	4.0.1
+p.json	(1 'K/min' / 1 'Cel/min')	5.0.0
+p.json	(6 'Cel/min' * 2 'min')	4.0.1
+p.json	(6 'Cel/min' * 2 'min')	5.0.0
+p.json	(1 'm999' * 1 'm2')	4.0.1
+p.json	(1 'm999' * 1 'm2')	5.0.0
+p.json	(2 * 50 '%')	4.0.1
+p.json	(2 * 50 '%')	5.0.0
+p.json	(50 '%' / 2)	4.0.1
+p.json	(50 '%' / 2)	5.0.0
+p.json	(2 '1' * 50 '%')	4.0.1
+p.json	(2 '1' * 50 '%')	5.0.0
+p.json	(6 'm.s/s' / 2)	4.0.1
+p.json	(6 'm.s/s' / 2)	5.0.0
+p.json	(2 '[IU]' * 3 '[iU]')	4.0.1
+p.json	(2 '[IU]' * 3 '[iU]')	5.0.0
+p.json	(10 '{score}' / 2 'h')	4.0.1
+p.json	(10 '{score}' / 2 'h')	5.0.0
+p.json	(1 '2.m' * 1 '/m')	4.0.1
+p.json	(1 '2.m' * 1 '/m')	5.0.0
+p.json	(1 'm' / 1 '100.m')	4.0.1
+p.json	(1 'm' / 1 '100.m')	5.0.0
+p.json	(2 'rad' * 3 '%')	4.0.1
+p.json	(2 'rad' * 3 '%')	5.0.0
+p.json	(2 'm' * 3 '0')	4.0.1
+p.json	(2 'm' * 3 '0')	5.0.0
+p.json	(12 day * 45 'm')	4.0.1
+p.json	(12 day * 45 'm')	5.0.0

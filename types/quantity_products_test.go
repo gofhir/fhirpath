@@ -29,18 +29,21 @@ var productPairs = []productPair{
 	{"kg", "g", false, "g2", 1000, 1},
 	{"L", "mL", false, "mL2", 1000, 1},
 	{"mg", "h", false, "mg.h", 1, 1},
-	{"h", "/d", false, "h.d-1", 1, 1},
-	{"/min", "s", false, "min-1.s", 1, 1},
+	{"h", "/d", false, "h/d", 1, 1},
+	{"/min", "s", false, "s/min", 1, 1},
 	{"g", "mg", true, "1", 1000, 1},
 	{"mg", "g", true, "1", 1, 1000},
 	{"m", "cm", true, "1", 100, 1},
-	{"h", "min", true, "h.min-1", 1, 1},
-	{"h", "d", true, "h.d-1", 1, 1},
-	// Un exponente sobre el máximo, 1000, deja la unidad canónica: 1 h = 3600 s
-	{"m999/h", "m2", false, "m1001.s-1", 1, 3600},
-	{"m999/h", "/m2", true, "m1001.s-1", 1, 3600},
-	{"km", "h", true, "km.h-1", 1, 1},
-	{"mg", "mL", true, "mg.mL-1", 1, 1},
+	// Commensurable: converted to the finer, min and h
+	{"h", "min", true, "1", 60, 1},
+	{"h", "d", true, "1", 1, 24},
+	{"km", "h", true, "km/h", 1, 1},
+	{"mg", "mL", true, "mg/mL", 1, 1},
+	// A tie keeps the left unit
+	{"L", "dm3", false, "L2", 1, 1},
+	{"dm3", "L", false, "dm6", 1, 1},
+	// Arbitrary units are not commensurable (UCUM §24)
+	{"[IU]", "[iU]", true, "[IU]/[iU]", 1, 1},
 	// Una anotación no cambia el valor
 	{"mg{a}", "g{b}", false, "mg2", 1000, 1},
 	{"g{a}", "mg", true, "1", 1000, 1},
@@ -245,12 +248,11 @@ func TestSmallQuantityProductsKeepTheirDigits(t *testing.T) {
 		divide            bool
 		factor            *big.Rat
 	}{
-		// '[IU].m3': 1 mmol/L is 1 mol/m3
-		{"2", "[IU]", "1", "mmol/L", true, new(big.Rat).Inv(avogadro)},
-		{"-2", "[IU]", "1", "mmol/L", true, new(big.Rat).Inv(avogadro)},
+		// mol is 6.02214076E23 in UCUM, and % a hundredth: 1 mol is 6.02214076E25 %
+		{"2", "%", "1", "mol", true, new(big.Rat).Inv(new(big.Rat).Mul(avogadro, big.NewRat(100, 1)))},
+		{"-2", "%", "1", "mol", true, new(big.Rat).Inv(new(big.Rat).Mul(avogadro, big.NewRat(100, 1)))},
 		{"1", "mg", "3", "kg", true, big.NewRat(1, 1000000)},
 		{"1e-300", "mg", "3", "mL", true, big.NewRat(1, 1)},
-		{"1e-300", "m999/h", "1", "m2", false, big.NewRat(1, 3600)},
 	}
 	for _, tc := range cases {
 		a, b := decimal.RequireFromString(tc.a), decimal.RequireFromString(tc.b)
