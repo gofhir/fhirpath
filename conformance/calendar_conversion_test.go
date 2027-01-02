@@ -341,6 +341,16 @@ func TestALogarithmicConversionThatLosesTheValueIsEmpty(t *testing.T) {
 		{"10^-1000.5 is 3.16e-1001: below the floor by magnitude", "(-1000.5 'B').toQuantity('1')", "[]"},
 		{"1e12 pV is exactly 1 V, the reference of B[V]: 0", "(1000000000000 'pV').toQuantity('B[V]')", qty("0 'B[V]'")},
 		{"the same from 1000000 uV", "(1000000 'uV').toQuantity('B[V]')", qty("0 'B[V]'")},
+		// A loss the shift by powers of ten cannot resolve (a step of dB is not one) is empty
+		{"-4000 dB is 10^-400, and no power of ten per step resolves it: empty, not 0", "(-4000 'dB').toQuantity('1')", "[]"},
+		{"and so convertsToQuantity", "(-4000 'dB').convertsToQuantity('1')", "[Boolean false]"},
+		{"~ has no rational form for a logarithm: false", "(-4000 'dB' ~ 0 '1')", "[Boolean false]"},
+		{"~ of a loss below", "(-1001 'B' ~ 0 '1')", "[Boolean false]"},
+		// Lost above float64: no value
+		{"400 B is 10^400, beyond float64", "(400 'B').toQuantity('1')", "[]"},
+		{"pH -400 is 10^400 mol/L, the same", "(-400 '[pH]').toQuantity('mol/L')", "[]"},
+		{"~ of a loss above", "(400 'B' ~ 0 '1')", "[Boolean false]"},
+		{"2 rad is outside the domain of the tangent", "(2 'rad').toQuantity('%[slope]')", "[]"},
 	} {
 		conversionOnce(t, row.rule, row.expr, row.want)
 	}

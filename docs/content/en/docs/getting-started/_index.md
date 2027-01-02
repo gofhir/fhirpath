@@ -9,7 +9,7 @@ This guide walks you through installing the library, running your first FHIRPath
 
 ## Prerequisites
 
-- **Go 1.23** or later.
+- **Go 1.26** or later.
 - A Go module (`go.mod`) in your project. If you do not have one yet, run `go mod init <your-module>`.
 
 ## Installation

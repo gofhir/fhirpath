@@ -1,5 +1,10 @@
 # Resume point
 
+- **Active increment, apart from those below:** 053 (#319: the unit of `*` and `/` between
+  quantities, after FHIR-58137; needs gofhir/ucum v4.7.0 and Go 1.26), in two steps and two pull
+  requests, for one release: `chore/ucum-4.7` (the library) and `fix/quantity-units` (the rule, on
+  top). Plan: `docs/plans/053-quantity-product-units.md`, approved by the user. Plan and code
+  review: three rounds each, each third closed by the user. FP-52 to FP-55 recorded.
 - **Active increments, in parallel by the user's decision, a worktree each:** 052 (#320,
   `expression-calls`) merges with the PR that carries this line. Approved by the user
   2027-01-02, to implement: 055 (#322, `valueless-type-operations`, option A2), 056 (#301,

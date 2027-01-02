@@ -90,7 +90,16 @@ func ConvertExact(value decimal.Decimal, from, to string) (decimal.Decimal, *big
 		// Logarithmic and trigonometric scales have no exact rational form; the
 		// library's float path is the defined route for those.
 		if errors.Is(err, ucumlib.ErrNotRational) {
-			approximate, floatErr := svc.Convert(value.InexactFloat64(), from, to)
+			float := value.InexactFloat64()
+			approximate, floatErr := svc.Convert(float, from, to)
+			// Fuera de float64 por abajo puede caber en el decimal; por arriba no
+			// tiene valor, y no es ErrUnderflow, que ~ lee como un valor pequeño
+			if errors.Is(floatErr, ucumlib.ErrOutOfRange) {
+				if lostBelow(svc, value, from, to) {
+					return exponentialLoss(svc, value, from, to)
+				}
+				return decimal.Decimal{}, nil, fmt.Errorf("%w: %s in %s", ErrNotFinite, from, to)
+			}
 			if floatErr != nil {
 				return decimal.Decimal{}, nil, floatErr
 			}
@@ -98,10 +107,10 @@ func ConvertExact(value decimal.Decimal, from, to string) (decimal.Decimal, *big
 			if math.IsInf(approximate, 0) || math.IsNaN(approximate) {
 				return decimal.Decimal{}, nil, fmt.Errorf("%w: %s in %s", ErrNotFinite, from, to)
 			}
-			// Un valor distinto de cero que da cero en float64 es cero de verdad solo en el
-			// punto de referencia de la escala, 1 en B; si no, se perdió por abajo
-			if approximate == 0 && !value.IsZero() {
-				return exponentialLoss(svc, value, from, to)
+			// La biblioteca distingue el cero de un valor perdido, pero no si el que
+			// recibe ya se perdió: 1e-400 es 0 para ella, y -1e400 menos infinito
+			if approximate == 0 && !value.IsZero() && (float == 0 || math.IsInf(float, 0)) {
+				return decimal.Decimal{}, nil, ErrUnderflow
 			}
 			return decimal.NewFromFloat(approximate), nil, nil
 		}
@@ -551,8 +560,7 @@ func combined(kind pairKind, left, right string) (string, *big.Rat, error) {
 		factor.Quo(factor, other)
 	}
 	// Un código que la biblioteca no vuelve a leer, un exponente sobre su
-	// máximo, es la unidad canónica, que vale 1. Uno que vale cero deja el
-	// factor, que ya es cero: la unidad '0' (FP-51)
+	// máximo, es la unidad canónica, que vale 1
 	if scale, _, err := CanonicalRat(big.NewRat(1, 1), result.Code); err == nil && scale.Sign() != 0 {
 		factor.Quo(factor, scale)
 	}
@@ -574,8 +582,8 @@ func keepCombined(key pairKey, found foundFactor) {
 	}
 }
 
-// ErrNotFinite reports a result that has no finite value, which no decimal
-// holds: zero on a logarithmic scale.
+// ErrNotFinite reports a result that has no finite value: zero on a
+// logarithmic scale, or one beyond float64 on the path that computes in it.
 var ErrNotFinite = errors.New("ucum: the result has no finite value")
 
 // Validate reports whether a code is a well-formed UCUM unit.
@@ -626,20 +634,50 @@ func bracesClosed(unit string) bool {
 	return depth == 0
 }
 
-// exponentialLoss resuelve un cero de float64 de una escala logarítmica con un
-// valor distinto de cero. Una escala de base 10 en esa dirección, 10^v, escala
+// lostBelow dice de un valor que float64 no guarda si se perdió por abajo. Lo
+// mira en la unidad canónica, de la que la otra es un múltiplo exacto: to puede
+// llevar fuera de float64 todo valor cercano, como -1 B en 10*-310. Hacia una
+// escala especial, una raíz, decide el valor de partida. Desde una, el canónico,
+// por el camino de float o por exponentialLoss; y si no hay ninguno, la escala es
+// monótona: se acerca la magnitud a uno, por raíces, hasta que el resultado quepa
+// junto con el de su mitad, y se mira hacia dónde va al volver al valor. Son unos
+// diez pasos; acercarse a cero por mitades eran mil. Donde nada cabe, se perdió
+// por abajo.
+func lostBelow(svc ucumlib.ExactService, value decimal.Decimal, from, to string) bool {
+	scale, unit, err := CanonicalRat(big.NewRat(1, 1), to)
+	if err != nil {
+		canonical, _, err := CanonicalRat(toRat(value.Abs()), from)
+		return err == nil && canonical.Cmp(big.NewRat(1, 1)) < 0
+	}
+	float := value.InexactFloat64()
+	if canonical, err := svc.Convert(float, from, unit); err == nil && canonical != 0 && !math.IsInf(canonical, 0) && !math.IsNaN(canonical) {
+		return new(big.Rat).SetFloat64(math.Abs(canonical)).Cmp(scale) < 0
+	}
+	if canonical, _, err := exponentialLoss(svc, value, from, unit); err == nil {
+		return toRat(canonical).Cmp(scale) < 0
+	}
+	small := math.Abs(float) < 1
+	for point := float; point != 0 && !math.IsInf(point, 0); point = math.Copysign(math.Sqrt(math.Abs(point)), point) {
+		whole, wholeErr := svc.Convert(point, from, unit)
+		half, halfErr := svc.Convert(point/2, from, unit)
+		if wholeErr == nil && halfErr == nil && whole != half {
+			grows := math.Abs(whole) > math.Abs(half)
+			return grows == small
+		}
+		if near := math.Abs(point); near > 0.5 && near < 2 {
+			break
+		}
+	}
+	return true
+}
+
+// exponentialLoss resuelve un valor que una escala logarítmica llevó por debajo
+// de float64. Una escala de base 10 en esa dirección, 10^v, escala
 // con el desplazamiento del valor: f(v+k) = f(v)·10^k, o 10^-k en sentido
 // contrario. Se evalúa pues cerca de cero, donde float64 es exacto, y se corre
 // la coma, exacta, por k: -1000 B es 1e-1000, que cabe, y -1001 B no (A3). Si el
-// valor no escala así, el cero es el valor: 1 en B es 0 B (revisión de código 2,
-// hallazgo 1).
+// valor no escala así, la pérdida no se resuelve y es ErrUnderflow, no cero.
 func exponentialLoss(svc ucumlib.ExactService, value decimal.Decimal, from, to string) (decimal.Decimal, *big.Rat, error) {
-	// Hacia una escala logarítmica, el cero es el punto de referencia, y el doble de
-	// él ya no lo es: 1 en B, 1e12 pV en B[V]. En el sentido inverso, el doble de un
-	// valor que se perdió por abajo también se pierde (revisión de código 3, R2)
-	if twice, err := svc.Convert(value.Mul(decimal.NewFromInt(2)).InexactFloat64(), from, to); err == nil && twice != 0 && !math.IsInf(twice, 0) && !math.IsNaN(twice) {
-		return decimal.NewFromFloat(0), nil, nil
-	}
 	shift := value.Truncate(0).Neg()
 	if !shift.IsInteger() || !shift.Abs().LessThan(decimal.NewFromInt(1<<30)) {
 		return decimal.Decimal{}, nil, ErrUnderflow
@@ -648,7 +686,7 @@ func exponentialLoss(svc ucumlib.ExactService, value decimal.Decimal, from, to s
 	base, err := svc.Convert(value.Add(shift).InexactFloat64(), from, to)
 	next, nextErr := svc.Convert(value.Add(shift).Add(decimal.NewFromInt(1)).InexactFloat64(), from, to)
 	if err != nil || nextErr != nil || base <= 0 || next <= 0 {
-		return decimal.NewFromFloat(0), nil, nil
+		return decimal.Decimal{}, nil, ErrUnderflow
 	}
 	var sign int32
 	switch ratio := next / base; {
@@ -657,13 +695,14 @@ func exponentialLoss(svc ucumlib.ExactService, value decimal.Decimal, from, to s
 	case math.Abs(ratio-0.1) < 1e-9:
 		sign = 1
 	default:
-		return decimal.NewFromFloat(0), nil, nil
+		return decimal.Decimal{}, nil, ErrUnderflow
 	}
 	moved := decimal.NewFromFloat(base).Shift(sign * k)
-	// La magnitud decide antes de redondear a la escala: menos de 10^-1000 no cabe
+	// La magnitud decide antes de redondear a la escala, y por el exponente: comparar
+	// el decimal de -1e9 B escribiría 10^1e9. Menos de 10^-1000 no cabe
 	// (A3); lo demás se escribe a los 1000 lugares que el motor guarda, y los
 	// dígitos que esos lugares dejan son los que hay
-	if moved.Cmp(decimal.New(1, -decimals.ExactPlaces)) < 0 || int64(moved.Exponent())+int64(moved.NumDigits()) > decimals.ExactPlaces {
+	if top := int64(moved.Exponent()) + int64(moved.NumDigits()); top <= -decimals.ExactPlaces || top > decimals.ExactPlaces {
 		return decimal.Decimal{}, nil, ErrUnderflow
 	}
 	return decimals.Natural(moved.Round(decimals.ExactPlaces)), nil, nil
