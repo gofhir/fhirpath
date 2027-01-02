@@ -586,7 +586,8 @@ func fnGetReferenceKey(ctx *eval.Context, input types.Collection, args []interfa
 // fnMemberOf checks if a code, Coding, or CodeableConcept is a member of a ValueSet.
 // Usage: code.memberOf('http://hl7.org/fhir/ValueSet/example')
 // Returns true if the code is in the ValueSet, false if not, empty if the input is
-// not a single item or it cannot be determined.
+// not a single item, is nothing a value set can be asked about, or it cannot be
+// determined.
 func fnMemberOf(ctx *eval.Context, input types.Collection, args []interface{}) (types.Collection, error) {
 	// R5: "the input is empty or has more than one value, the return value is
 	// empty". R4 says nothing of several items; fhirpath.js and the Java
@@ -612,7 +613,10 @@ func fnMemberOf(ctx *eval.Context, input types.Collection, args []interface{}) (
 	// R4: "If the valueset cannot be resolved as a uri to a value set, an error
 	// is thrown"; R5 makes it empty. A string that is no URI resolves
 	// to nothing, service or not; one that is decides only with a service
-	if !ctx.EnforcesR5Rules() && !isURI(valueSetURL) {
+	if !isURI(valueSetURL) {
+		if ctx.EnforcesR5Rules() {
+			return types.Collection{}, nil
+		}
 		return nil, eval.NewEvalError(eval.ErrInvalidArguments,
 			"memberOf(): %q cannot be resolved as a uri to a value set", valueSetURL)
 	}
@@ -626,9 +630,10 @@ func fnMemberOf(ctx *eval.Context, input types.Collection, args []interface{}) (
 
 	// A service that could not answer leaves it unknown, empty: an error is
 	// no "not a member"
-	codeValue := extractCodeValue(input[0])
+	codeValue := extractCodeValue(input[0], ctx.GetModel())
+	// Lo que no se pregunta no se sabe: vacío, no "no es miembro"
 	if codeValue == nil {
-		return types.Collection{types.NewBoolean(false)}, nil
+		return types.Collection{}, nil
 	}
 	isMember, err := ts.MemberOf(ctx.Context(), codeValue, valueSetURL)
 	if err != nil {
@@ -637,42 +642,27 @@ func fnMemberOf(ctx *eval.Context, input types.Collection, args []interface{}) (
 	return types.Collection{types.NewBoolean(isMember)}, nil
 }
 
-// extractCodeValue extracts a code value from a FHIRPath value for terminology validation.
-// Handles string (code), Coding objects, and CodeableConcept objects.
-func extractCodeValue(item types.Value) interface{} {
+// extractCodeValue arma lo que recibe un TerminologyService o un Subsumer por
+// un valor, con la forma que documenta eval.TerminologyService, o nil si no hay
+// nada que preguntar.
+func extractCodeValue(item types.Value, model eval.Model) interface{} {
+	result := make(map[string]interface{})
+
 	switch v := item.(type) {
 	case types.String:
-		// Simple code string
-		return map[string]interface{}{
-			"code": v.Value(),
-		}
+		result["code"] = v.Value()
 
 	case *types.ObjectValue:
-		result := make(map[string]interface{})
-
-		// Check if it's a Coding
-		if system, ok := v.Get("system"); ok {
-			if sysStr, ok := system.(types.String); ok {
-				result["system"] = sysStr.Value()
-			}
-		}
-		if code, ok := v.Get("code"); ok {
-			if codeStr, ok := code.(types.String); ok {
-				result["code"] = codeStr.Value()
-			}
-		}
-		if version, ok := v.Get("version"); ok {
-			if verStr, ok := version.(types.String); ok {
-				result["version"] = verStr.Value()
-			}
-		}
-		if display, ok := v.Get("display"); ok {
-			if dispStr, ok := display.(types.String); ok {
-				result["display"] = dispStr.Value()
-			}
+		// Con modelo el tipo decide: solo un Coding o un CodeableConcept, o un
+		// derivado, se pregunta
+		if model != nil && !eval.IsSubtypeOfWithModel(v.Type(), "Coding", model) &&
+			!eval.IsSubtypeOfWithModel(v.Type(), "CodeableConcept", model) {
+			return nil
 		}
 
-		// Check if it's a CodeableConcept (has coding array)
+		readStrings(result, v, "system", "code", "version", "display", "text")
+
+		// A CodeableConcept has a coding array
 		if codings := v.GetCollection("coding"); len(codings) > 0 {
 			var codingList []map[string]interface{}
 			for _, c := range codings {
@@ -681,38 +671,36 @@ func extractCodeValue(item types.Value) interface{} {
 					continue
 				}
 				coding := make(map[string]interface{})
-				if sys, ok := codingObj.Get("system"); ok {
-					if sysStr, ok := sys.(types.String); ok {
-						coding["system"] = sysStr.Value()
-					}
-				}
-				if code, ok := codingObj.Get("code"); ok {
-					if codeStr, ok := code.(types.String); ok {
-						coding["code"] = codeStr.Value()
-					}
-				}
-				if ver, ok := codingObj.Get("version"); ok {
-					if verStr, ok := ver.(types.String); ok {
-						coding["version"] = verStr.Value()
-					}
-				}
+				readStrings(coding, codingObj, "system", "code", "version")
 				codingList = append(codingList, coding)
 			}
 			result["coding"] = codingList
 		}
 
-		if text, ok := v.Get("text"); ok {
-			if textStr, ok := text.(types.String); ok {
-				result["text"] = textStr.Value()
-			}
+		// Sin modelo el tipo es casi siempre una conjetura: decide que haya
+		// algo que preguntar
+		if model == nil && len(result) == 0 {
+			return nil
 		}
 
-		if len(result) > 0 {
-			return result
-		}
+	default:
+		return nil
 	}
 
-	return nil
+	if model != nil {
+		result["type"] = item.Type()
+	}
+	return result
+}
+
+// readStrings copia en into los campos de obj que son cadenas, tal como los
+// escribe el JSON: un código que parece una fecha sigue siendo un código.
+func readStrings(into map[string]interface{}, obj *types.ObjectValue, fields ...string) {
+	for _, field := range fields {
+		if text, ok := obj.ReadString(field); ok {
+			into[field] = text
+		}
+	}
 }
 
 // fnConformsTo reports whether the input conforms to a profile.
@@ -817,11 +805,18 @@ func unresolvedProfile(ctx *eval.Context, profileURL string) (types.Collection, 
 // isURI reports whether s is a URI at all, absolute or relative: one with
 // whitespace, or that does not parse, names no value set or structure, with
 // or without a service to ask. ValueSet/123 is one, which a caller's service
-// may resolve.
+// may resolve. What follows a | is a canonical's business version, no part of
+// the URI.
 func isURI(s string) bool {
 	if strings.ContainsAny(s, " \t\r\n") {
 		return false
 	}
-	_, err := neturl.Parse(s)
+	uri, _, _ := strings.Cut(s, "|")
+	// Un % sin dos dígitos hexadecimales no es de una URI (RFC 3986, 2.1), y
+	// Parse no lo mira en la consulta ni en urn:example:x
+	if _, err := neturl.PathUnescape(uri); err != nil {
+		return false
+	}
+	_, err := neturl.Parse(uri)
 	return err == nil
 }

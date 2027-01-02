@@ -1,6 +1,7 @@
 package funcs
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/gofhir/fhirpath/eval"
@@ -54,23 +55,24 @@ func subsumption(ctx *eval.Context, name string, input types.Collection, args []
 			"%s() takes a single code on each side, got %d and %d", name, len(input), len(given))
 	}
 
-	sourceCodings, givenCodings := codings(input[0]), codings(given[0])
+	model := ctx.GetModel()
+	sourceCodings, givenCodings := codings(input[0], model), codings(given[0], model)
 	if len(sourceCodings) == 0 || len(givenCodings) == 0 {
 		return types.Collection{}, nil
 	}
-	for _, s := range sourceCodings {
-		for _, g := range givenCodings {
-			if equivalentCodings(s, g) {
-				return types.Collection{types.NewBoolean(true)}, nil
-			}
-		}
+	if anyEquivalent(sourceCodings, givenCodings) {
+		return types.Collection{types.NewBoolean(true)}, nil
 	}
 
 	subsumer, ok := ctx.GetTerminologyService().(eval.Subsumer)
 	if !ok {
 		return types.Collection{}, nil
 	}
-	source, target := extractCodeValue(input[0]), extractCodeValue(given[0])
+	source, target := extractCodeValue(input[0], model), extractCodeValue(given[0], model)
+	// Sin modelo, un Coding sin ningún dato no da nada que preguntar
+	if source == nil || target == nil {
+		return types.Collection{}, nil
+	}
 	if swapped {
 		source, target = target, source
 	}
@@ -81,15 +83,32 @@ func subsumption(ctx *eval.Context, name string, input types.Collection, args []
 	return types.Collection{types.NewBoolean(subsumes)}, nil
 }
 
+// anyEquivalent dice si alguna pareja de las dos listas es equivalente.
+func anyEquivalent(source, given []*types.ObjectValue) bool {
+	return slices.ContainsFunc(source, func(s *types.ObjectValue) bool {
+		return slices.ContainsFunc(given, func(g *types.ObjectValue) bool { return equivalentCodings(s, g) })
+	})
+}
+
 // codings are the Codings a value stands for: itself, a Coding, or those of a
 // CodeableConcept. Anything else, a Quantity with a system and a code among
 // them, is no "Coding-valued element", and stands for none.
-func codings(v types.Value) []*types.ObjectValue {
+func codings(v types.Value, model eval.Model) []*types.ObjectValue {
 	obj, ok := v.(*types.ObjectValue)
 	if !ok {
 		return nil
 	}
-	switch obj.Type() {
+	kind := obj.Type()
+	if kind != "Coding" && kind != "CodeableConcept" && model != nil {
+		// Con modelo, también los tipos que deriva de ellos
+		for _, base := range []string{"Coding", "CodeableConcept"} {
+			if model.IsSubtype(kind, base) {
+				kind = base
+				break
+			}
+		}
+	}
+	switch kind {
 	case "Coding":
 		return []*types.ObjectValue{obj}
 	case "CodeableConcept":
@@ -107,30 +126,17 @@ func codings(v types.Value) []*types.ObjectValue {
 
 // equivalentCodings compares two Codings by system and code alone.
 func equivalentCodings(a, b *types.ObjectValue) bool {
-	code, ok := stringField(a, "code")
+	code, ok := a.ReadString("code")
 	if !ok {
 		return false
 	}
-	other, ok := stringField(b, "code")
+	other, ok := b.ReadString("code")
 	if !ok || code != other {
 		return false
 	}
-	system, _ := stringField(a, "system")
-	otherSystem, _ := stringField(b, "system")
+	system, _ := a.ReadString("system")
+	otherSystem, _ := b.ReadString("system")
 	return system == otherSystem
-}
-
-// stringField reads a primitive child of an object as a string.
-func stringField(obj *types.ObjectValue, field string) (string, bool) {
-	v, ok := obj.Get(field)
-	if !ok {
-		return "", false
-	}
-	s, ok := v.(types.String)
-	if !ok {
-		return "", false
-	}
-	return s.Value(), true
 }
 
 // fnHTMLChecks: R5 "When invoked on a single xhtml element returns true if the
@@ -205,7 +211,7 @@ func fnCheckModifiers(ctx *eval.Context, input types.Collection, args []interfac
 			if !ok {
 				continue
 			}
-			url, _ := stringField(extension, "url")
+			url, _ := extension.ReadString("url")
 			if !allowed[url] {
 				return nil, eval.NewEvalError(eval.ErrInvalidOperation,
 					"checkModifiers(): modifier extension %q is not among those allowed", url)

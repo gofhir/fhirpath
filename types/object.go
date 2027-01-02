@@ -246,11 +246,11 @@ func (o *ObjectValue) ReadString(field string) (string, bool) {
 		}
 		// A string read as a date: its text, from the JSON
 	}
-	text, err := jsonparser.GetString(o.data, field)
-	if err != nil {
+	raw, kind, _, err := jsonparser.Get(o.data, field)
+	if err != nil || kind != jsonparser.String {
 		return "", false
 	}
-	return text, true
+	return decodeJSONString(raw), true
 }
 
 // locate finds the field of the object that holds child, which was read out

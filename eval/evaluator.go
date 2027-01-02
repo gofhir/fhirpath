@@ -41,6 +41,35 @@ type Resolver interface {
 }
 
 // TerminologyService handles terminology operations like ValueSet membership.
+//
+// What MemberOf is given as code is a map[string]interface{} with those of
+// these keys the input has:
+//
+//   - "type" (string): the type the engine reads the input as, the one is and
+//     ofType() go by: "Coding", "CodeableConcept", a primitive's such as "code"
+//     or "uri", "String" for a System String, or a type the model derives from
+//     Coding or CodeableConcept. It is not a promise that a model declared it:
+//     under a path the model does not know it is guessed from the fields. It is
+//     missing when the evaluation has no model.
+//   - "system", "code", "version", "display", "text" (string): the input's own
+//     fields; a value held as a string is its "code".
+//   - "coding" ([]map[string]interface{}): a CodeableConcept's codings, each
+//     with those of "system", "code" and "version" it has, and no "type".
+//
+// For a concept of two codings:
+//
+//	map[string]interface{}{
+//		"type":   "CodeableConcept",
+//		"coding": []map[string]interface{}{{"system": "s", "code": "2020"}, {"code": "T10"}},
+//		"text":   "2020",
+//	}
+//
+// With a model, MemberOf is asked about a string of any FHIR type, a Coding or
+// a CodeableConcept; a Coding or CodeableConcept with none of these fields is
+// passed with its "type" alone. Without one it is asked about a string and any
+// object that gives one of the keys: a field that should be a string and is
+// not gives none. What it is not asked about, and a primitive
+// with no value, memberOf() answers with empty.
 type TerminologyService interface {
 	// MemberOf checks if a code/Coding/CodeableConcept is in the specified ValueSet.
 	// Returns true if the code is in the ValueSet, false otherwise.
@@ -50,7 +79,8 @@ type TerminologyService interface {
 
 // Subsumer is what a TerminologyService implements when it can also tell
 // subsumption, for subsumes() and subsumedBy(). source and given are given as
-// MemberOf's code is: a Coding or CodeableConcept as a map.
+// MemberOf's code is (see TerminologyService): a Coding or CodeableConcept as a
+// map, with its "type" when the evaluation has a model.
 type Subsumer interface {
 	// Subsumes reports whether source subsumes given.
 	Subsumes(ctx context.Context, source, given interface{}) (bool, error)
