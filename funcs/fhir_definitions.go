@@ -138,11 +138,13 @@ func stringField(obj *types.ObjectValue, field string) (string, bool) {
 // is empty on any other kind of element, or a collection of xhtml elements";
 // R4 makes it "undefined ( null )", the empty collection. A string is checked
 // too, as fhirpath.js and the HL7 validator both check it, a FHIR string or a
-// literal; a code, which the two part on, is not, as the text says. What a
-// value is comes from its type, so without a model a code read as a string is
-// checked. The rules are FHIR's, so the caller's eval.HTMLChecker applies
-// them; without one there is no answer, and the evaluation ends rather than
-// pass a narrative it never read.
+// literal, against that sentence: HL7's rendering-xhtml extension constrains a
+// string value with htmlChecks() (xhtml-ext-1, severity error), which could
+// never hold if a string answered empty (#248). A code, which the two part on,
+// is not checked, as the text says. What a value is comes from its type, so
+// without a model a code read as a string is checked. The rules are FHIR's, so
+// the caller's eval.HTMLChecker applies them; without one there is no answer,
+// and the evaluation ends rather than pass a narrative it never read.
 func fnHTMLChecks(ctx *eval.Context, input types.Collection, _ []interface{}) (types.Collection, error) {
 	if len(input) != 1 {
 		return types.Collection{}, nil
