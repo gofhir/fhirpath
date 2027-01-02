@@ -655,6 +655,19 @@ per version. Gaps closed:
   it on an element of at most one item, and those of the IGs in the
   validator's package cache call it per item or on a single element, so no
   verdict of theirs changes.
+- `memberOf()` told the terminology service nothing of what its input was, and
+  asked about an Identifier or a Quantity as if it were a Coding (#294). With a
+  model it now gives the type, and asks only about a string, a Coding or a
+  CodeableConcept, the inputs the text names. Of any other the text says
+  nothing: the answer is empty, unknown, where it was the service's or false.
+  Under R4 and R4B a string asked about a value set of more than one code
+  system stays empty where the text says "an error is thrown": only the service
+  knows, and its errors all read as unknown.
+- A Coding whose code looks like a date, `{"system":"s","code":"2020"}`, lost
+  its code on its way to `memberOf()`, and `subsumes()` of it and itself was
+  empty. The system, code, version and display of a Coding, the text of a
+  concept and the URL `checkModifiers()` compares are read as the strings FHIR
+  declares them.
 - `trace()`'s projection was evaluated once, from the scope the call sits in,
   not "with respect to each of the items in the input collection" (2.0.0), so
   `(1 | 2).trace('x', $this * 10)` ended in an error. fhirpath.js and the Java

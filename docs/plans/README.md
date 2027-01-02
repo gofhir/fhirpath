@@ -1,23 +1,26 @@
 # Resume point
 
-- **Active increments, in parallel by the user's decision (2027-01-01), a worktree each:** 050 (#248,
-  `htmlchecks-xhtml-only`), 051 (#294, `memberof-input-type`), 052 (#320, `expression-calls`). Plans
-  written, reviewed by Codex; approved by the user (050 with option B: a string is still checked); implemented. 050 merges
-  with the PR that carries this line; 052 is ready to commit. **051: its third and last code review left
-  2 medium and 2 low findings; the user decided 2027-01-02 to correct them without a fourth round.**
-  Apart, older than them: `checkModifiers()` splits at commas before R5 too, and a delimited
-  identifier with a dot in it is read as a qualified name; an issue for each. Agents run only the affected tests
+- **Active increments, in parallel by the user's decision, a worktree each:** 051 (#294,
+  `memberof-input-type`) merges with the PR that carries this line. 052 (#320, `expression-calls`):
+  reviewed, brought up to v1.17.1, waits for its last mutants and `make check`. Approved by the user
+  2027-01-02, to implement: 055 (#322, `valueless-type-operations`, option A2), 056 (#301,
+  `checked-json-entry`, `ParseDocument`), 057 (#300, `corpus-growth-verdict`, the small script), and
+  054 (#283, `primitive-element-path`), after #326 is fixed. Each plan is in its own branch.
+  053 is the quantity units (#319), by another session. Agents run only the affected tests
   (`polite.sh light`); the main session runs `make check` and mutations, a branch at a time
   (`polite.sh heavy`), and is the only one to edit CONFORMANCE.md, upstream-findings.md and this file.
-  Next batch: #283, #300, #301. #299 waits for a quiet machine; #302 to #309 wait for it and #300.
-  #249 and #319 rest on unpublished text: the user decides. #289 closed (v1.17.0).
-  Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); gofhir/ucum v4.3.0 to
-  v4.6.0, reported by its session 2026-12-27 (needs Go 1.26; some codes and out-of-range values
-  become errors; last digits of log and temperature scales move), the user decides when; FHIR-53950 (calendar-units
+  #299 waits for a quiet machine; #302 to #309 wait for it and #300. #249 rests on unpublished text:
+  the user decides.
+  Issues to propose: `checkModifiers()` splits at commas before R5 too; a delimited identifier with a
+  dot in it is read as a qualified name; a type name in an unknown namespace raises no error; whether
+  `where()` should take an input that navigation accepted. Until 057, "0 differences" of `corpusdiff`
+  means equal text, not equal types or items: compare 016 to 018 again with the new tool.
+  Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
   (031 §11), #249; the error R4 asks of `memberOf()` of a string and a value set of several
-  code systems (051). #248 is decided (050) and is closed when its PR merges. CONFORMANCE.md has nine
-  sections twice since before these branches: to be fixed apart.
+  code systems (051). CONFORMANCE.md has nine sections twice: to be fixed apart.
+- **Merged:** #323 (plan 050, `htmlChecks()` of a string, #248) and #324 (bounds on the nesting and
+  depth of an expression) 2027-01-02; v1.17.1.
 - **Merged:** #318 (plan 049, comparing objects by their elements; numbers past int64) 2026-12-31 as
   edd977c, and #316 (plan 048, exact quantity products) 2026-12-31, by another session; v1.17.0.
 - **Merged:** 047 (FP-19: DateTimes of mixed precision compare at the coarser one's offset) merged
