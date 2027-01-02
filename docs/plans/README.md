@@ -1,20 +1,27 @@
 # Resume point
 
-- **Active increment:** 047 (FP-19: DateTimes of mixed precision written at different offsets),
-  branch `mixed-precision-offset-comparison`. Plan: `docs/plans/047-mixed-precision-offsets.md`.
-  Round 1: 3 high,
-  3 medium, all applied. Round 2: 2 high, 3 medium,
-  applied. Round 3 did not converge: 3 medium, 2 low, all
-  on the plan's text and tests, none on the rule (plan §5). Approved by the user with the five applied.
-  Implemented, mutants dead, battery as
-  written. Round 1: no production defect, 4 medium (tests),
-  applied. Round 2 converged (5 low, applied).
-  Approved by the user; **in progress: commit, PR, merge.**
+- **Active increments, in parallel by the user's decision (2027-01-01), a worktree each:** 050 (#248,
+  `htmlchecks-xhtml-only`), 051 (#294, `memberof-input-type`), 052 (#320, `expression-calls`). Plans
+  written, reviewed by Codex; approved by the user (050 with option B: a string is still checked); implemented. 050 merges
+  with the PR that carries this line; 052 is ready to commit. **051: its third and last code review left
+  2 medium and 2 low findings; the user decided 2027-01-02 to correct them without a fourth round.**
+  Apart, older than them: `checkModifiers()` splits at commas before R5 too, and a delimited
+  identifier with a dot in it is read as a qualified name; an issue for each. Agents run only the affected tests
+  (`polite.sh light`); the main session runs `make check` and mutations, a branch at a time
+  (`polite.sh heavy`), and is the only one to edit CONFORMANCE.md, upstream-findings.md and this file.
+  Next batch: #283, #300, #301. #299 waits for a quiet machine; #302 to #309 wait for it and #300.
+  #249 and #319 rest on unpublished text: the user decides. #289 closed (v1.17.0).
   Follow-ups recorded: the CONFORMANCE.md rule-1 rewrite (own increment); gofhir/ucum v4.3.0 to
   v4.6.0, reported by its session 2026-12-27 (needs Go 1.26; some codes and out-of-range values
   become errors; last digits of log and temperature scales move), the user decides when; FHIR-53950 (calendar-units
   system in the Quantity mapping, own increment). Pending the user's decision: the HL7 observation
-  (031 §11), #248, #249.
+  (031 §11), #249; the error R4 asks of `memberOf()` of a string and a value set of several
+  code systems (051). #248 is decided (050) and is closed when its PR merges. CONFORMANCE.md has nine
+  sections twice since before these branches: to be fixed apart.
+- **Merged:** #318 (plan 049, comparing objects by their elements; numbers past int64) 2026-12-31 as
+  edd977c, and #316 (plan 048, exact quantity products) 2026-12-31, by another session; v1.17.0.
+- **Merged:** 047 (FP-19: DateTimes of mixed precision compare at the coarser one's offset) merged
+  2026-12-30 (PR #313). Plan: `docs/plans/047-mixed-precision-offsets.md`.
 - **Merged:** 046 (FP-51: a unit worth zero, a known loss that waits for gofhir/ucum, UC-2) merged
   2026-12-27 as faf0e25 (PR #312). Plan: `docs/plans/046-zero-unit.md` (tests and records only).
 - **Merged:** 045 (FP-48, FP-49: `~` pairs the items of collections whatever their order; repeated

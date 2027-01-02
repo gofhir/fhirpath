@@ -153,7 +153,7 @@ model run passing it is the explanation.
 | Block | Cases | Notes |
 |---|---|---|
 | `as()` on a multi-item collection | 1 | Applies from R5; the suite is R4 — see below |
-| `htmlChecks()` | 4 (R5) | Needs an XHTML parser and FHIR's element list; one of the four also needs `div` read as an identifier — see below |
+| `htmlChecks()` | 3 (R5) | Needs an XHTML parser and FHIR's element list; one of the three also needs `div` read as an identifier — see below |
 | `%terminologies` | 3 (R5) | Needs a terminology server answering, not a stub — see below |
 | `lowBoundary` / `highBoundary` | 5 | Three are a suite disagreement (see below); two assume `@2014-01-01T08` carries an implicit minute |
 | `sort()` with an empty key, descending | 1 | A prototype case that contradicts FHIRPath 3.0.0 — see below |
@@ -279,7 +279,12 @@ engine an `HTMLChecker`, which it asks about a single xhtml element, and
 about a single string: fhirpath.js and the HL7 validator both check a string
 too, a FHIR `string` or a literal, `'<b>x</b>'.htmlChecks()` true and a
 `<button>` false, though R5's text makes it empty, "empty on any other kind of
-element, or a collection of xhtml elements". On a `code` the two part,
+element, or a collection of xhtml elements". HL7 publishes both that sentence and
+a constraint that has no meaning under it: `xhtml-ext-1` of the `rendering-xhtml`
+extension (hl7.fhir.uv.extensions 5.3.0 to 5.4.1, severity error) is `htmlChecks()`
+on a `valueString`, so an empty answer would fail its valid content. The R5
+suite's two cases below and R6's build side with the constraint, and the
+references decide (#248). On a `code` the two part,
 fhirpath.js checking it and the validator answering empty, and the text's
 empty stays. Anything else, and more than one item, is empty, R4's "undefined
 ( null )". What a value is comes from its type, so without a model a code read

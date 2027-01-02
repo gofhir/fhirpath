@@ -3,11 +3,13 @@ package conformance
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gofhir/fhirpath"
 	"github.com/gofhir/fhirpath/eval"
+	"github.com/gofhir/fhirpath/types"
 	"github.com/gofhir/models/r4/v2"
 	"github.com/gofhir/models/r5/v2"
 )
@@ -108,11 +110,13 @@ func TestFHIRFunctionsAnswerAsTheirVersionSays(t *testing.T) {
 // told to.
 type htmlChecker struct {
 	calls int
+	asked []string
 	fail  bool
 }
 
 func (c *htmlChecker) HTMLChecks(_ context.Context, xhtml string) (bool, error) {
 	c.calls++
+	c.asked = append(c.asked, xhtml)
 	if c.fail {
 		return false, errors.New("checker failed")
 	}
@@ -156,6 +160,114 @@ func TestHTMLChecksAsksTheCallersChecker(t *testing.T) {
 	if _, err := evaluateIn(t, "r5", "Patient.text.`div`.htmlChecks()",
 		fhirpath.WithHTMLChecker(&htmlChecker{fail: true})); err == nil {
 		t.Error("htmlChecks() with a failing checker: no error, want one")
+	}
+}
+
+// xhtml-ext-1 de la extensión rendering-xhtml (hl7.fhir.uv.extensions 5.3.0 a
+// 5.4.1, severidad error): expresión "htmlChecks()" sobre Extension.value[x],
+// de tipo string, cuyo contexto es un string. El veredicto es del comprobador;
+// sin él no hay respuesta.
+func TestHTMLChecksAppliesTheRenderingXHTMLConstraint(t *testing.T) {
+	const expr = "Patient.name.family.extension('http://hl7.org/fhir/StructureDefinition/rendering-xhtml').value.htmlChecks()"
+	for _, value := range []struct {
+		plain, text string
+		want        types.Collection
+	}{
+		{"made up", "<p>made up</p>", types.Collection{types.NewBoolean(true)}},
+		{"forbidden", "<button>forbidden</button>", types.Collection{types.NewBoolean(false)}},
+	} {
+		data := []byte(`{"resourceType":"Patient","name":[{"family":"` + value.plain + `","_family":{"extension":[{` +
+			`"url":"http://hl7.org/fhir/StructureDefinition/rendering-xhtml",` +
+			`"valueString":"` + value.text + `"}]}}]}`)
+		for _, m := range extensionModels {
+			var opts []fhirpath.EvalOption
+			if m.model != nil {
+				opts = append(opts, fhirpath.WithModel(m.model))
+			}
+			compiled := fhirpath.MustCompile(expr)
+			checker := &htmlChecker{}
+			result, err := compiled.EvaluateWithOptions(data, append(opts, fhirpath.WithHTMLChecker(checker))...)
+			if err != nil || !slices.Equal(result, value.want) {
+				t.Errorf("%s %q: %v, %v; want %s", m.name, value.text, result, err, value.want)
+			}
+			if !slices.Equal(checker.asked, []string{value.text}) {
+				t.Errorf("%s %q: the checker was asked %q", m.name, value.text, checker.asked)
+			}
+			result, err = compiled.EvaluateWithOptions(data, opts...)
+			var evalErr *eval.EvalError
+			if !errors.As(err, &evalErr) || evalErr.Type != eval.ErrInvalidOperation ||
+				!strings.Contains(err.Error(), "needs an HTML checker") {
+				t.Errorf("%s %q without a checker = %v, %v; want the missing checker's error", m.name, value.text, result, err)
+			}
+		}
+	}
+}
+
+// El plan 050 fija cuándo se consulta al comprobador: una vez, con el texto
+// exacto, por un solo xhtml o string; nunca por lo demás. "items" es cuántos
+// elementos recibe la función.
+func TestHTMLChecksAsksOnlyAboutASingleString(t *testing.T) {
+	const div = `<div xmlns="http://www.w3.org/1999/xhtml">made up</div>`
+	narrative := func(member string) string {
+		return `{"resourceType":"Patient","text":{"status":"generated"` + member + `}}`
+	}
+	for _, tt := range []struct {
+		name, data, input string
+		items             int
+		asked             []string
+		// sin modelo no se distingue un code de un string
+		modelOnly bool
+	}{
+		{name: "div", data: narrative(`,"div":"<div xmlns=\"http://www.w3.org/1999/xhtml\">made up</div>"`),
+			input: "Patient.text.`div`", items: 1, asked: []string{div}},
+		{name: "empty div", data: narrative(`,"div":""`),
+			input: "Patient.text.`div`", items: 1, asked: []string{""}},
+		{name: "absent div", data: narrative(""), input: "Patient.text.`div`"},
+		{name: "null div", data: narrative(`,"div":null`), input: "Patient.text.`div`"},
+		{name: "extension-only div",
+			data:  narrative(`,"_div":{"extension":[{"url":"http://example.org/a","valueBoolean":true}]}`),
+			input: "Patient.text.`div`", items: 1},
+		{name: "code", data: `{"resourceType":"Patient","gender":"male"}`,
+			input: "Patient.gender", items: 1, modelOnly: true},
+		{name: "markdown",
+			data:  `{"resourceType":"Patient","extension":[{"url":"http://example.org/m","valueMarkdown":"made up"}]}`,
+			input: "Patient.extension.value", items: 1, modelOnly: true},
+		{name: "complex element", data: `{"resourceType":"Patient","name":[{"family":"F"}]}`,
+			input: "Patient.name", items: 1},
+		{name: "two items", data: `{"resourceType":"Patient","name":[{"family":"F"},{"family":"G"}]}`,
+			input: "Patient.name.family", items: 2},
+		// sin modelo el code llega como string y sí se consulta
+		{name: "code without a model", data: `{"resourceType":"Patient","gender":"male"}`,
+			input: "Patient.gender", items: 1, asked: []string{"male"}},
+	} {
+		for _, m := range extensionModels {
+			noModelCase := tt.name == "code without a model"
+			if (noModelCase && m.model != nil) || (tt.modelOnly && m.model == nil) {
+				continue
+			}
+			var opts []fhirpath.EvalOption
+			if m.model != nil {
+				opts = append(opts, fhirpath.WithModel(m.model))
+			}
+			input, err := fhirpath.MustCompile(tt.input).EvaluateWithOptions([]byte(tt.data), opts...)
+			if err != nil || len(input) != tt.items {
+				t.Errorf("%s, %s: input = %v, %v; want %d items", m.name, tt.name, input, err, tt.items)
+			}
+			checker := &htmlChecker{}
+			result, err := fhirpath.MustCompile(tt.input+".htmlChecks()").EvaluateWithOptions([]byte(tt.data),
+				append(opts, fhirpath.WithHTMLChecker(checker))...)
+			// String() de una cadena vacía también es "[]": se compara el valor
+			var want types.Collection
+			if len(tt.asked) > 0 {
+				want = types.Collection{types.NewBoolean(true)}
+			}
+			if err != nil || !slices.Equal(result, want) {
+				t.Errorf("%s, %s: %v, %v; want %s", m.name, tt.name, result, err, want)
+			}
+			if !slices.Equal(checker.asked, tt.asked) {
+				t.Errorf("%s, %s: the checker was asked %q, want %q", m.name, tt.name, checker.asked, tt.asked)
+			}
+		}
 	}
 }
 
