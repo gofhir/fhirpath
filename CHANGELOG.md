@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.1](https://github.com/gofhir/fhirpath/compare/v1.17.0...v1.17.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* bound the nesting and depth of an expression ([#324](https://github.com/gofhir/fhirpath/issues/324)) ([9a93c82](https://github.com/gofhir/fhirpath/commit/9a93c82f72af8817a59b0fcd2c5afa9072cd089d))
+
 ## [1.17.0](https://github.com/gofhir/fhirpath/compare/v1.16.9...v1.17.0) (2026-12-31)
 
 
