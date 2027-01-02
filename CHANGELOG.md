@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.18.0](https://github.com/gofhir/fhirpath/compare/v1.17.1...v1.18.0) (2027-01-02)
+
+
+### Features
+
+* tell the terminology service what memberOf() is given ([#294](https://github.com/gofhir/fhirpath/issues/294)) ([#327](https://github.com/gofhir/fhirpath/issues/327)) ([29987ff](https://github.com/gofhir/fhirpath/commit/29987ffc861923eeccf6d8b1e076604fc2b879f8))
+* tell which functions an expression calls ([#320](https://github.com/gofhir/fhirpath/issues/320)) ([#329](https://github.com/gofhir/fhirpath/issues/329)) ([2ef1999](https://github.com/gofhir/fhirpath/commit/2ef199974f5f006f3e4a8c14960f405f1ff0aa79))
+* write the unit of a Quantity product and quotient as FHIRPath says ([#319](https://github.com/gofhir/fhirpath/issues/319)) ([#331](https://github.com/gofhir/fhirpath/issues/331)) ([4d7f42a](https://github.com/gofhir/fhirpath/commit/4d7f42a05dfc34cfe8b3db756177a628da0d2cb9))
+
+
+### Bug Fixes
+
+* update gofhir/ucum to v4.7.0 and answer no wrong zero on logarithmic scales ([#330](https://github.com/gofhir/fhirpath/issues/330)) ([2aa0cb9](https://github.com/gofhir/fhirpath/commit/2aa0cb93bb8ec5e74c33fbc846731ee0dc1fd362))
+
 ## [1.17.1](https://github.com/gofhir/fhirpath/compare/v1.17.0...v1.17.1) (2027-01-02)
 
 
