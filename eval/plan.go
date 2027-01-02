@@ -3,6 +3,7 @@ package eval
 import (
 	"github.com/antlr4-go/antlr/v4"
 
+	"github.com/gofhir/fhirpath/internal/treetext"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -23,6 +24,9 @@ import (
 type Node func(e *Evaluator) interface{}
 
 // Compile turns a parse tree into a Node.
+//
+// The limits on the nesting and the depth of an expression are
+// fhirpath.Compile's, which parses its text. They are not checked here.
 func Compile(tree antlr.ParseTree) Node {
 	if tree == nil {
 		return func(*Evaluator) interface{} { return types.Collection{} }
@@ -163,7 +167,7 @@ func compileOperator(tree antlr.ParseTree) (Node, bool) {
 	case *grammar.TypeExpressionContext:
 		operand := Compile(ctx.Expression())
 		op := operatorOf(ctx)
-		typeName := stripDelimiters(ctx.TypeSpecifier().GetText())
+		typeName := stripDelimiters(treetext.Of(ctx.TypeSpecifier()))
 		return func(e *Evaluator) interface{} {
 			result := operand(e)
 			if err, ok := result.(error); ok {
@@ -270,25 +274,27 @@ func compileFunction(ctx *grammar.FunctionInvocationContext) Node {
 	}
 
 	call.args = make([]Node, len(call.argExprs))
-	for i, argExpr := range call.argExprs {
-		call.args[i] = Compile(argExpr)
-	}
 
-	// A type specifier is read as written rather than evaluated, so the name is
-	// taken from the tree here and that argument's Node is never used.
-	if len(call.argExprs) > 0 {
-		call.typeName = stripDelimiters(call.argExprs[0].GetText())
-	}
-
-	// sort() resolves the direction of each ordering key at compile time. This
-	// compiles the arguments a second time, so it is done for sort() alone:
-	// Compile recurses, and compiling every argument twice at every level costs
-	// exponentially in the nesting depth.
+	// sort() recibe solo claves de orden, cada una con la dirección que dice.
 	if call.name == "sort" {
 		call.sortCriteria = make([]sortCriterion, 0, len(call.argExprs))
 		for _, argExpr := range call.argExprs {
 			expr, descending := unwrapSortDirection(argExpr)
 			call.sortCriteria = append(call.sortCriteria, sortCriterion{expr: Compile(expr), descending: descending})
+		}
+		return call.eval
+	}
+
+	for i, argExpr := range call.argExprs {
+		call.args[i] = Compile(argExpr)
+	}
+
+	// Un tipo se lee como está escrito en vez de evaluarse, en las funciones
+	// que reciben uno: el Node de ese argumento no se usa.
+	switch call.name {
+	case "is", "as", "ofType":
+		if len(call.argExprs) > 0 {
+			call.typeName = stripDelimiters(treetext.Of(call.argExprs[0]))
 		}
 	}
 
@@ -427,7 +433,7 @@ func (c *compiledCall) evalOrdinary(e *Evaluator, fn FuncDef) interface{} {
 		for i, arg := range c.args {
 			if isTypeArg(fn.TypeArgs, i) {
 				// The type name is taken as written rather than evaluated
-				evaluated[i] = types.Collection{types.NewString(stripDelimiters(c.argExprs[i].GetText()))}
+				evaluated[i] = types.Collection{types.NewString(stripDelimiters(treetext.Of(c.argExprs[i])))}
 				continue
 			}
 

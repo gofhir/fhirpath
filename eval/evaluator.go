@@ -13,6 +13,7 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
+	"github.com/gofhir/fhirpath/internal/treetext"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -2561,7 +2562,7 @@ func (e *Evaluator) VisitTypeExpression(ctx *grammar.TypeExpressionContext) inte
 	leftCol := left.(types.Collection)
 
 	return e.applyTypeOperator(leftCol,
-		ctx.GetChild(1).(antlr.TerminalNode).GetText(), stripDelimiters(ctx.TypeSpecifier().GetText()))
+		ctx.GetChild(1).(antlr.TerminalNode).GetText(), stripDelimiters(treetext.Of(ctx.TypeSpecifier())))
 }
 
 // applyTypeOperator applies the 'is' and 'as' operators.

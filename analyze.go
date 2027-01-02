@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gofhir/fhirpath/internal/treetext"
 	"github.com/gofhir/fhirpath/parser/grammar"
 	"github.com/gofhir/fhirpath/types"
 )
@@ -26,6 +27,11 @@ import (
 // unknownType marks a value whose type the analysis could not determine, which
 // is where checking stops rather than guesses.
 const unknownType = ""
+
+// maxChoiceBaseBytes es hasta dónde se busca en un nombre el elemento de
+// elección que lo empieza: un nombre de elemento tiene a lo más 64 caracteres
+// (eld-19), 256 bytes en UTF-8.
+const maxChoiceBaseBytes = 256
 
 // AnalysisError reports an expression that cannot be valid against the model.
 type AnalysisError struct {
@@ -107,7 +113,7 @@ func (a *analyzer) expression(node grammar.IExpressionContext, contextType strin
 		// as narrows to the type it names, which is what the rest of the
 		// expression then navigates from
 		if specifier := expr.TypeSpecifier(); specifier != nil {
-			return specifiedType(specifier.GetText()), nil
+			return specifiedType(treetext.Of(specifier)), nil
 		}
 		return unknownType, nil
 	}
@@ -400,7 +406,7 @@ func (a *analyzer) restatesContext(name, inputType string) bool {
 // choiceBase reports whether a name is a choice element written with its type
 // suffix — valueQuantity for value[x] — and the element it belongs to.
 func (a *analyzer) choiceBase(inputType, name string) (string, bool) {
-	for i := 1; i < len(name); i++ {
+	for i := 1; i < len(name) && i <= maxChoiceBaseBytes; i++ {
 		if name[i] < 'A' || name[i] > 'Z' {
 			continue
 		}
@@ -479,7 +485,7 @@ func (a *analyzer) function(node grammar.IFunctionContext, inputType, contextTyp
 	// A type is named in the call, and the result takes it
 	case "ofType", "as":
 		if len(args) == 1 {
-			return specifiedType(args[0].GetText()), nil
+			return specifiedType(treetext.Of(args[0])), nil
 		}
 		return unknownType, nil
 
@@ -579,7 +585,7 @@ func (a *analyzer) checkFunctionArguments(name string, args []grammar.IExpressio
 	// singleton evaluation of collections." A criterion that is statically a
 	// String or a multi-item collection is not one.
 	if name == "iif" && len(args) > 0 {
-		if err := a.checkBooleanCriterion(args[0], argumentScope); err != nil {
+		if err := a.checkBooleanCriterion(args[0]); err != nil {
 			return err
 		}
 	}
@@ -606,18 +612,15 @@ func (a *analyzer) checkFunctionArguments(name string, args []grammar.IExpressio
 }
 
 // checkBooleanCriterion rejects an iif criterion that cannot be a Boolean.
-func (a *analyzer) checkBooleanCriterion(criterion grammar.IExpressionContext, contextType string) error {
+// The criterion's own faults are checkFunctionArguments's to find, as the other
+// arguments' are.
+func (a *analyzer) checkBooleanCriterion(criterion grammar.IExpressionContext) error {
 	// A union of several values is not a singleton, and the singleton rule ends
 	// in an error for those rather than converting them. One of {} | true is
 	// empty, so that union is a singleton and a perfectly good criterion.
 	if countUnionItems(criterion) > 1 {
 		return a.fault("the criterion of iif() must be a Boolean, and a union of %d values is not a singleton",
 			countUnionItems(criterion))
-	}
-
-	resultType, err := a.expression(criterion, contextType)
-	if err != nil {
-		return err
 	}
 
 	// Only a type the analysis is sure about can be ruled out. A single node of
@@ -631,7 +634,6 @@ func (a *analyzer) checkBooleanCriterion(criterion grammar.IExpressionContext, c
 			}
 		}
 	}
-	_ = resultType
 
 	return nil
 }
